@@ -67,6 +67,8 @@ class BackupHostController internal constructor(
         private set
     var backupAnimFailed by mutableStateOf(false)
         private set
+    var backupAnimDestinationType by mutableStateOf(BackupDestinationType.LOCAL)
+        private set
     var pendingRetentionWarningFiles by mutableStateOf<List<BackupFileItem>>(emptyList())
         private set
     var skipRetentionWarningForFuture by mutableStateOf(false)
@@ -79,6 +81,10 @@ class BackupHostController internal constructor(
     var restoreLoadingActive by mutableStateOf(false)
         private set
     var restoreLoadingResult by mutableStateOf<Boolean?>(null)
+        private set
+    var restoreLoadingBitmap by mutableStateOf<Bitmap?>(null)
+        private set
+    var restoreLoadingReady by mutableStateOf(false)
         private set
     private var pendingRestoreMessage: String? = null
 
@@ -168,6 +174,7 @@ class BackupHostController internal constructor(
             val captured = if (reducedMotionProvider()) null else captureWindowBitmapSafe(activity)
             showManagementsSheet = false
             backupAnimBitmap = captured
+            backupAnimDestinationType = viewModel.uiState.value.settings.backupScheduleConfig().destinationType
             backupAnimDone = false
             backupAnimFailed = false
             backupDismissedToBackground = false
@@ -219,6 +226,7 @@ class BackupHostController internal constructor(
         backupDismissedToBackground = true
         backupAnimActive = false
         backupAnimBitmap = null
+        backupAnimDestinationType = BackupDestinationType.LOCAL
         backupAnimDone = false
         backupAnimFailed = false
     }
@@ -229,6 +237,7 @@ class BackupHostController internal constructor(
         val successName = pendingBackupSuccessName
         backupAnimActive = false
         backupAnimBitmap = null
+        backupAnimDestinationType = BackupDestinationType.LOCAL
         backupAnimDone = false
         backupAnimFailed = false
         pendingBackupErrorMsg = null
@@ -270,26 +279,38 @@ class BackupHostController internal constructor(
         if (restoreLoadingActive) return
         showManagementsSheet = false
         restoreLoadingResult = null
+        restoreLoadingBitmap = null
+        restoreLoadingReady = false
         pendingRestoreMessage = null
         restoreLoadingActive = true
 
-        viewModel.confirmApplyBackupImport(
-            mode = mode,
-            selectedCategories = selectedCategories,
-        ) { ok, message ->
-            pendingRestoreMessage = message ?: if (!ok) restoreFailedFallback else null
-            restoreLoadingResult = ok
+        scope.launch {
+            // Let the confirmation sheet close so PixelCopy captures the browser, not the dialog.
+            kotlinx.coroutines.delay(90L)
+            restoreLoadingBitmap = if (reducedMotionProvider()) null else captureWindowBitmapSafe(activity)
+            restoreLoadingReady = true
+
+            viewModel.confirmApplyBackupImport(
+                mode = mode,
+                selectedCategories = selectedCategories,
+            ) { ok, message ->
+                pendingRestoreMessage = message ?: if (!ok) restoreFailedFallback else null
+                restoreLoadingResult = ok
+            }
         }
     }
 
     fun onRestoreLoadingFinished(succeeded: Boolean) {
         val message = pendingRestoreMessage
         restoreLoadingActive = false
+        restoreLoadingReady = false
         restoreLoadingResult = null
+        restoreLoadingBitmap = null
         pendingRestoreMessage = null
 
         if (succeeded) {
             viewModel.refreshBackupFiles()
+            viewModel.goHome()
         }
         if (!message.isNullOrBlank()) {
             scope.launch {
@@ -472,7 +493,7 @@ fun BackupHostOverlays(
         }
     }
 
-    pendingImport?.let { pending ->
+    pendingImport?.takeUnless { controller.restoreLoadingActive }?.let { pending ->
         ImportBackupConfirmDialog(
             pending = pending,
             onConfirmMerge = { cats -> controller.startRestore(ImportMode.MERGE, cats) },
@@ -554,6 +575,7 @@ fun BackupHostOverlays(
     if (controller.backupAnimActive) {
         BackupVaultAnimationOverlay(
             capturedBitmap = controller.backupAnimBitmap,
+            destinationType = controller.backupAnimDestinationType,
             backupDone = controller.backupAnimDone,
             backupFailed = controller.backupAnimFailed,
             stageLabel = backupStageText,
@@ -564,9 +586,10 @@ fun BackupHostOverlays(
         )
     }
 
-    if (controller.restoreLoadingActive) {
+    if (controller.restoreLoadingActive && controller.restoreLoadingReady) {
         BackupRestoreLoadingOverlay(
             restoreResult = controller.restoreLoadingResult,
+            capturedBitmap = controller.restoreLoadingBitmap,
             onFinished = { ok -> controller.onRestoreLoadingFinished(ok) },
         )
     }

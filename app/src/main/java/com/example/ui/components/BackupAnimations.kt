@@ -29,10 +29,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +62,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -73,6 +77,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.R
+import com.example.data.backup.BackupDestinationType
 import com.example.ui.design.LocalReducedMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -170,21 +175,20 @@ fun BackupVaultAnimationOverlay(
     stageLabel: String,
     progressPercent: Int = 0,
     elapsedMs: Long = 0L,
+    destinationType: BackupDestinationType = BackupDestinationType.LOCAL,
     onContinueInBackground: (() -> Unit)? = null,
     onFinished: () -> Unit,
 ) {
     val reducedMotion = LocalReducedMotion.current
     val cs = MaterialTheme.colorScheme
     val progress = remember { Animatable(0f) }
-    val folderBounce = remember { Animatable(1f) }
+    val destinationBounce = remember { Animatable(1f) }
     var blinkPhase by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
 
     DisposableEffect(capturedBitmap) {
         onDispose {
-            if (capturedBitmap != null && !capturedBitmap.isRecycled) {
-                capturedBitmap.recycle()
-            }
+            if (capturedBitmap != null && !capturedBitmap.isRecycled) capturedBitmap.recycle()
         }
     }
 
@@ -192,18 +196,14 @@ fun BackupVaultAnimationOverlay(
     val latestFailed by androidx.compose.runtime.rememberUpdatedState(backupFailed)
 
     LaunchedEffect(Unit) {
-        // Presentation-only minimum: keep the feedback overlay visible for at least
-        // two seconds without delaying the backup operation or its I/O.
-        val overlayStartedAt = android.os.SystemClock.elapsedRealtime()
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         suspend fun waitForMinimumPresentation() {
-            val remaining = 2_000L - (android.os.SystemClock.elapsedRealtime() - overlayStartedAt)
+            val remaining = 2_000L - (android.os.SystemClock.elapsedRealtime() - startedAt)
             if (remaining > 0L) delay(remaining)
         }
 
         if (reducedMotion) {
-            while (!latestDone && !latestFailed) {
-                delay(80L)
-            }
+            while (!latestDone && !latestFailed) delay(80L)
             waitForMinimumPresentation()
             if (!finished) {
                 finished = true
@@ -212,9 +212,8 @@ fun BackupVaultAnimationOverlay(
             return@LaunchedEffect
         }
 
-        // Keep the visual choreography perceptible even when the real backup finishes quickly.
-        // The animation never delays or changes backup I/O; it only controls the overlay presentation.
-        progress.animateTo(0.25f, animationSpec = tween(420, easing = FastOutSlowInEasing))
+        // Visual choreography only; the real backup continues independently.
+        progress.animateTo(0.32f, tween(620, easing = FastOutSlowInEasing))
         if (latestFailed) {
             waitForMinimumPresentation()
             if (!finished) {
@@ -223,15 +222,11 @@ fun BackupVaultAnimationOverlay(
             }
             return@LaunchedEffect
         }
-
-        progress.animateTo(0.50f, animationSpec = tween(360, easing = FastOutSlowInEasing))
-        folderBounce.snapTo(1.20f)
-        folderBounce.animateTo(
+        progress.animateTo(0.58f, tween(520, easing = FastOutSlowInEasing))
+        destinationBounce.snapTo(1.16f)
+        destinationBounce.animateTo(
             1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
+            spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
         )
         if (latestFailed) {
             waitForMinimumPresentation()
@@ -241,12 +236,9 @@ fun BackupVaultAnimationOverlay(
             }
             return@LaunchedEffect
         }
-
-        progress.animateTo(0.75f, animationSpec = tween(420, easing = FastOutSlowInEasing))
-
-        // Wait strictly for real completion or failure (no fake-success timeout).
+        progress.animateTo(0.78f, tween(420, easing = FastOutSlowInEasing))
         while (!latestDone && !latestFailed) {
-            blinkPhase = (blinkPhase + 1) % 6
+            blinkPhase = (blinkPhase + 1) % 8
             delay(120L)
         }
         if (latestFailed) {
@@ -257,9 +249,7 @@ fun BackupVaultAnimationOverlay(
             }
             return@LaunchedEffect
         }
-
-        // Give the rack a readable finish-and-collapse beat before closing the overlay.
-        progress.animateTo(1f, animationSpec = tween(360, easing = FastOutSlowInEasing))
+        progress.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
         waitForMinimumPresentation()
         if (!finished) {
             finished = true
@@ -267,13 +257,14 @@ fun BackupVaultAnimationOverlay(
         }
     }
 
-    val p = progress.value
+    val p = progress.value.coerceIn(0f, 1f)
     val bitmapImage = remember(capturedBitmap) {
         capturedBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
     val thaiStage = translateBackupStageToThai(stageLabel)
     val clampedPct = (if (backupDone) 100 else progressPercent).coerceIn(0, 100)
     val elapsedSec = elapsedMs / 1000f
+    val isSmb = destinationType == BackupDestinationType.SMB
 
     Box(
         modifier = Modifier
@@ -282,10 +273,7 @@ fun BackupVaultAnimationOverlay(
             .background(cs.background.copy(alpha = if (reducedMotion) 0.9f else (p * 3.5f).coerceIn(0.6f, 0.96f)))
             .pointerInput(Unit) {
                 awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    }
+                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
                 }
             }
             .testTag("backup_vault_animation_overlay"),
@@ -304,32 +292,25 @@ fun BackupVaultAnimationOverlay(
                     elapsedSeconds = elapsedSec,
                 )
                 if (onContinueInBackground != null && !backupDone && !backupFailed) {
-                    OutlinedButton(onClick = onContinueInBackground) {
-                        Text("ทำต่อในเบื้องหลัง")
-                    }
+                    OutlinedButton(onClick = onContinueInBackground) { Text("ทำต่อในเบื้องหลัง") }
                 }
             }
         } else {
-            // Phase 1 & early Phase 2: Captured screen shrinking into a card
-            if (p < 0.45f) {
-                val cardT = (p / 0.25f).coerceIn(0f, 1f)
-                val squashT = ((p - 0.25f) / 0.20f).coerceIn(0f, 1f)
-                val scaleX = (1f - 0.56f * cardT) * (1f - 0.55f * squashT)
-                val scaleY = (1f - 0.56f * cardT) * (1f - 0.72f * squashT)
-                val cornerDp = (28f * cardT).dp
-                val alpha = (1f - squashT * 1.1f).coerceIn(0f, 1f)
-
+            // The captured app screen compresses into a portable backup document.
+            if (p < 0.43f) {
+                val collapse = (p / 0.34f).coerceIn(0f, 1f)
+                val revealCard = ((p - 0.14f) / 0.24f).coerceIn(0f, 1f)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            this.scaleX = scaleX
-                            this.scaleY = scaleY
-                            this.alpha = alpha
-                            translationY = squashT * 40f
+                            scaleX = 1f - 0.72f * collapse
+                            scaleY = 1f - 0.68f * collapse
+                            translationY = collapse * 26.dp.toPx()
+                            alpha = (1f - collapse * 0.82f).coerceIn(0f, 1f)
                         }
-                        .clip(RoundedCornerShape(cornerDp))
-                        .border(2.dp, cs.primary.copy(alpha = 0.85f * cardT), RoundedCornerShape(cornerDp))
+                        .clip(RoundedCornerShape((8f + 24f * collapse).dp))
+                        .border(2.dp, cs.primary.copy(alpha = 0.82f * revealCard), RoundedCornerShape((8f + 24f * collapse).dp))
                         .background(cs.surfaceVariant),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -340,133 +321,139 @@ fun BackupVaultAnimationOverlay(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(96.dp),
-                        )
                     }
                 }
             }
 
-            // Phase 2 & 3: "2seekr-backup" folder with jelly bounce, then stretching into rack
-            if (p in 0.28f..0.74f) {
-                val enterT = ((p - 0.28f) / 0.16f).coerceIn(0f, 1f)
-                val flyT = ((p - 0.50f) / 0.24f).coerceIn(0f, 1f)
-                val bounce = folderBounce.value
+            // The document forms before entering its destination.
+            if (p in 0.16f..0.60f) {
+                val enter = ((p - 0.16f) / 0.20f).coerceIn(0f, 1f)
+                val transfer = ((p - 0.40f) / 0.20f).coerceIn(0f, 1f)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFE8F2F8),
+                    border = BorderStroke(1.5.dp, Color(0xFF8FD9EE)),
+                    modifier = Modifier
+                        .width(142.dp)
+                        .height(174.dp)
+                        .graphicsLayer {
+                            val scale = (0.62f + enter * 0.38f) * (1f - transfer * 0.48f)
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = -transfer * 42.dp.toPx()
+                            alpha = (enter * (1f - transfer)).coerceIn(0f, 1f)
+                        },
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Rounded.Description, contentDescription = null, tint = Color(0xFF147C9A), modifier = Modifier.size(52.dp))
+                        Text("BACKUP FILE", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFF12394A))
+                        repeat(3) { index ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(if (index == 2) 0.58f else 0.92f)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF7AA9B9).copy(alpha = 0.75f)),
+                            )
+                        }
+                        Text("ZIP  •  VERIFIED", style = MaterialTheme.typography.labelSmall, color = Color(0xFF286D80))
+                    }
+                }
+            }
+
+            // Local backups enter a folder; SMB backups enter a server rack.
+            if (p >= 0.42f && p < 0.96f) {
+                val enter = ((p - 0.42f) / 0.18f).coerceIn(0f, 1f)
+                val warp = ((p - 0.72f) / 0.24f).coerceIn(0f, 1f)
+                val scale = (0.55f + enter * 0.45f) * destinationBounce.value * (1f - warp * 0.76f)
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = cs.surfaceVariant,
-                    border = androidx.compose.foundation.BorderStroke(2.dp, cs.primary),
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = (0.6f + 0.4f * enterT) * bounce * (1f - 0.55f * flyT)
-                            scaleY = (0.6f + 0.4f * enterT) * (2f - bounce) * (1f + 0.45f * flyT)
-                            translationY = (-240f * flyT)
-                            alpha = (enterT * (1f - (flyT - 0.6f).coerceAtLeast(0f) * 2.5f)).coerceIn(0f, 1f)
-                        },
+                    color = Color(0xE9132231),
+                    border = BorderStroke(1.8.dp, Color(0xFF5CE1F4).copy(alpha = 0.85f)),
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = -warp * 24.dp.toPx()
+                        alpha = (enter * (1f - warp)).coerceIn(0f, 1f)
+                    },
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(56.dp),
-                        )
-                        Text(
-                            text = "2seekr-backup",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                        )
+                        if (!isSmb) {
+                            Icon(Icons.Rounded.Folder, contentDescription = null, tint = Color(0xFF72E4F5), modifier = Modifier.size(58.dp))
+                            Text("2seekr-backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("LOCAL FOLDER", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8CB6C6))
+                        } else {
+                            repeat(3) { unit ->
+                                Row(
+                                    modifier = Modifier
+                                        .width(176.dp)
+                                        .height(30.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF172C3C))
+                                        .border(1.dp, Color(0xFF4C8497), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("NODE 0\${unit + 1}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD6F5FC))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        repeat(2) { led ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if ((blinkPhase + unit + led) % 3 == 0) Color(0xFF71F6BC) else Color(0xFF426B7B)),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text("SMB SERVER", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
                     }
                 }
             }
 
-            // Phase 3 & 4: 3-unit server rack with blinking lights, squashing into bright line
-            if (p >= 0.52f) {
-                val rackIn = ((p - 0.52f) / 0.16f).coerceIn(0f, 1f)
-                val squashOut = ((p - 0.80f) / 0.14f).coerceIn(0f, 1f)
-                val fadeLine = ((p - 0.94f) / 0.06f).coerceIn(0f, 1f)
+            // The folder/server collapses into a cyan warp and disappears only after real success.
+            if (p >= 0.62f) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val warp = ((p - 0.62f) / 0.38f).coerceIn(0f, 1f)
+                    val center = Offset(size.width / 2f, size.height / 2f - 10.dp.toPx())
+                    val radiusBase = 58.dp.toPx() + warp * 74.dp.toPx()
+                    repeat(4) { ring ->
+                        val pulse = ((blinkPhase * 0.11f + ring * 0.23f) % 1f)
+                        drawCircle(
+                            color = Color(0xFF67E8F9).copy(alpha = (0.38f * (1f - warp * 0.45f)).coerceIn(0f, 1f)),
+                            radius = radiusBase * (0.52f + ring * 0.18f + pulse * 0.08f),
+                            center = center,
+                            style = Stroke(width = (2.2f - ring * 0.25f).dp.toPx()),
+                        )
+                    }
+                }
                 Column(
                     modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = (0.85f + 0.15f * rackIn) * (1f + 0.25f * squashOut)
-                            scaleY = ((0.85f + 0.15f * rackIn) * (1f - 0.97f * squashOut)).coerceAtLeast(0.02f)
-                            alpha = (rackIn * (1f - fadeLine)).coerceIn(0f, 1f)
-                        }
-                        .width(240.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (squashOut > 0.7f) cs.primary else cs.surfaceVariant)
-                        .border(2.dp, cs.primary.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
-                        .padding(14.dp),
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 20.dp, vertical = 44.dp)
+                        .alpha((1f - ((p - 0.90f) / 0.10f).coerceIn(0f, 1f))),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    repeat(3) { unitIdx ->
-                        val lit = ((blinkPhase + unitIdx) % 3 == 0)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(cs.surface)
-                                .border(1.dp, cs.outline.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(88.dp)
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                                    .background(cs.onSurfaceVariant.copy(alpha = 0.35f)),
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (lit) cs.primary else cs.outline.copy(alpha = 0.3f)),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (!lit && unitIdx == 1) cs.secondary else cs.outline.copy(alpha = 0.3f),
-                                        ),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Twin-rail progress card with real percentage, Thai stage text, and elapsed seconds.
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 20.dp, vertical = 48.dp)
-                    .alpha((1f - ((p - 0.92f) / 0.08f).coerceIn(0f, 1f))),
-            ) {
-                BackupTwinRailProgressCard(
-                    title = if (backupDone) "เสร็จแล้ว ✓" else "กำลังสำรอง",
-                    percent = clampedPct,
-                    stageText = thaiStage,
-                    elapsedSeconds = elapsedSec,
-                )
-                if (onContinueInBackground != null && !backupDone && !backupFailed) {
-                    OutlinedButton(onClick = onContinueInBackground) {
-                        Text("ทำต่อในเบื้องหลัง")
+                    BackupTwinRailProgressCard(
+                        title = if (backupDone) "เสร็จแล้ว ✓" else "กำลังสำรอง",
+                        percent = clampedPct,
+                        stageText = thaiStage,
+                        elapsedSeconds = elapsedSec,
+                    )
+                    if (onContinueInBackground != null && !backupDone && !backupFailed) {
+                        OutlinedButton(onClick = onContinueInBackground) { Text("ทำต่อในเบื้องหลัง") }
                     }
                 }
             }
@@ -576,128 +563,286 @@ private fun BackupTwinRailProgressCard(
 @Composable
 fun BackupRestoreLoadingOverlay(
     restoreResult: Boolean?,
+    capturedBitmap: Bitmap? = null,
     onFinished: (Boolean) -> Unit,
 ) {
     val reducedMotion = LocalReducedMotion.current
-    val cs = MaterialTheme.colorScheme
-    val successReveal = remember { Animatable(0f) }
+    val fractureProgress = remember { Animatable(0f) }
+    val rebuildProgress = remember { Animatable(0f) }
+    var activeStep by remember { mutableIntStateOf(0) }
+    var finished by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val latestResult by androidx.compose.runtime.rememberUpdatedState(restoreResult)
+    val latestOnFinished by androidx.compose.runtime.rememberUpdatedState(onFinished)
 
-    LaunchedEffect(restoreResult, reducedMotion) {
-        if (restoreResult == true) {
-            if (reducedMotion) {
-                successReveal.snapTo(1f)
-            } else {
-                successReveal.snapTo(0f)
-                successReveal.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                )
-            }
-        } else {
-            successReveal.snapTo(0f)
+    DisposableEffect(capturedBitmap) {
+        onDispose {
+            if (capturedBitmap != null && !capturedBitmap.isRecycled) capturedBitmap.recycle()
         }
     }
 
-    LaunchedEffect(restoreResult) {
-        val result = restoreResult ?: return@LaunchedEffect
-        // Keep the success badge visible through its complete reveal/bounce.
-        delay(
-            when {
-                reducedMotion -> 250L
-                result -> 1_050L
-                else -> 650L
-            },
-        )
-        onFinished(result)
+    val bitmapImage = remember(capturedBitmap) {
+        capturedBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
     }
+    val stars = remember {
+        val random = Random(42)
+        List(104) { Offset(random.nextFloat(), random.nextFloat()) }
+    }
+
+    LaunchedEffect(Unit) {
+        if (reducedMotion) {
+            for (step in 0..3) {
+                activeStep = step
+                delay(560L)
+            }
+        } else {
+            fractureProgress.animateTo(1f, tween(720, easing = FastOutSlowInEasing))
+            rebuildProgress.animateTo(1f, tween(1_300, easing = FastOutSlowInEasing))
+            activeStep = 0
+            delay(760L)
+            activeStep = 1
+            delay(880L)
+            activeStep = 2
+            delay(880L)
+            activeStep = 3
+        }
+
+        // SUCCESS is gated on the real database/preferences restore result.
+        while (latestResult == null) delay(100L)
+        val succeeded = latestResult == true
+        activeStep = 4
+        if (succeeded && !reducedMotion) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        delay(if (reducedMotion) 300L else 900L)
+        if (!finished) {
+            finished = true
+            latestOnFinished(succeeded)
+        }
+    }
+
+    val stageNames = listOf(
+        "INITIALIZE DATABASE",
+        "RESTORE FROM DIRECTORY",
+        "RESTORE SETTINGS",
+        "RESTORE TABS",
+        if (restoreResult == false) "RESTORE FAILED" else "SUCCESS",
+    )
+    val isSuccess = restoreResult == true
+    val isFailure = restoreResult == false
+    val progressFraction = if (isSuccess) 1f else (activeStep / 4f).coerceIn(0f, 0.94f)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(110f)
-            .background(cs.background)
+            .background(Color(0xFF020713))
             .pointerInput(Unit) {
                 awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    }
+                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
                 }
             }
             .testTag("backup_restore_loading_overlay"),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        Canvas(
+            modifier = Modifier.fillMaxSize().testTag("restore_swarm_rebuild_canvas"),
         ) {
-            when (restoreResult) {
-                null -> CircularProgressIndicator(
-                    color = cs.primary,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(52.dp),
-                )
-                true -> {
-                    val reveal = successReveal.value.coerceIn(0f, 1f)
-                    Box(
-                        modifier = Modifier
-                            .size(88.dp)
-                            .testTag("backup_restore_success_badge"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = cs.primary.copy(alpha = 0.14f),
-                            border = BorderStroke(2.dp, cs.primary.copy(alpha = 0.72f)),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = 0.76f + reveal * 0.24f
-                                    scaleY = 0.76f + reveal * 0.24f
-                                    alpha = reveal
-                                },
-                        ) {}
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier
-                                .size(58.dp)
-                                .graphicsLayer {
-                                    scaleX = 0.58f + reveal * 0.42f
-                                    scaleY = 0.58f + reveal * 0.42f
-                                    alpha = reveal
-                                },
-                        )
-                    }
-                }
-                false -> Icon(
-                    imageVector = Icons.Rounded.WarningAmber,
-                    contentDescription = null,
-                    tint = cs.error,
-                    modifier = Modifier.size(56.dp),
+            drawCircle(
+                color = Color(0xFF10344F).copy(alpha = 0.26f),
+                radius = size.maxDimension * 0.54f,
+                center = Offset(size.width * 0.52f, size.height * 0.36f),
+            )
+            stars.forEachIndexed { index, star ->
+                drawCircle(
+                    color = Color(0xFFB8F2FF).copy(alpha = if (index % 4 == 0) 0.78f else 0.38f),
+                    radius = if (index % 9 == 0) 1.8.dp.toPx() else 0.9.dp.toPx(),
+                    center = Offset(star.x * size.width, star.y * size.height),
                 )
             }
-            Text(
-                text = when (restoreResult) {
-                    null -> "กำลังกู้คืนข้อมูลสำรอง"
-                    true -> "กู้คืนข้อมูลสำเร็จ"
-                    false -> "กู้คืนข้อมูลไม่สำเร็จ"
-                },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onBackground,
-            )
-            if (restoreResult == null) {
-                Text(
-                    text = "กำลังตรวจสอบและนำเข้าข้อมูล โปรดอย่าปิดแอป",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+
+            val columns = 6
+            val rows = 8
+            val tileWidth = size.width / columns
+            val tileHeight = size.height / rows
+            val fracture = fractureProgress.value.coerceIn(0f, 1f)
+            val rebuild = rebuildProgress.value.coerceIn(0f, 1f)
+            if (!reducedMotion && fracture > 0f && rebuild < 1f) {
+                for (row in 0 until rows) {
+                    for (column in 0 until columns) {
+                        val baseX = column * tileWidth
+                        val baseY = row * tileHeight
+                        val directionX = (column + 0.5f) / columns - 0.5f
+                        val directionY = (row + 0.5f) / rows - 0.5f
+                        val scatterX = directionX * size.width * 0.32f * fracture * (1f - rebuild)
+                        val scatterY = directionY * size.height * 0.34f * fracture * (1f - rebuild)
+                        val left = baseX + scatterX
+                        val top = baseY + scatterY
+                        val tileW = tileWidth * (1f - 0.08f * fracture * (1f - rebuild))
+                        val tileH = tileHeight * (1f - 0.08f * fracture * (1f - rebuild))
+
+                        if (bitmapImage != null) {
+                            val srcLeft = (column * bitmapImage.width) / columns
+                            val srcTop = (row * bitmapImage.height) / rows
+                            val srcRight = ((column + 1) * bitmapImage.width / columns).coerceAtLeast(srcLeft + 1)
+                            val srcBottom = ((row + 1) * bitmapImage.height / rows).coerceAtLeast(srcTop + 1)
+                            clipRect(left, top, left + tileW, top + tileH) {
+                                drawImage(
+                                    image = bitmapImage,
+                                    srcOffset = IntOffset(srcLeft, srcTop),
+                                    srcSize = IntSize(
+                                        (srcRight - srcLeft).coerceAtLeast(1),
+                                        (srcBottom - srcTop).coerceAtLeast(1),
+                                    ),
+                                    dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                                    dstSize = IntSize(
+                                        tileW.roundToInt().coerceAtLeast(1),
+                                        tileH.roundToInt().coerceAtLeast(1),
+                                    ),
+                                )
+                            }
+                        } else {
+                            drawRoundRect(
+                                color = Color(0xFF17435B).copy(alpha = 0.72f),
+                                topLeft = Offset(left, top),
+                                size = Size(tileW, tileH),
+                                cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx()),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Cursor mouse guides the reconstruction swarm back into alignment.
+            if (!reducedMotion && fracture > 0.96f && rebuild < 0.99f) {
+                val cursorX = size.width * (0.84f - 0.18f * rebuild)
+                val cursorY = size.height * (0.78f - 0.52f * rebuild)
+                val cursorPath = Path().apply {
+                    moveTo(cursorX, cursorY)
+                    lineTo(cursorX + 1.dp.toPx(), cursorY + 30.dp.toPx())
+                    lineTo(cursorX + 9.dp.toPx(), cursorY + 22.dp.toPx())
+                    lineTo(cursorX + 19.dp.toPx(), cursorY + 42.dp.toPx())
+                    lineTo(cursorX + 27.dp.toPx(), cursorY + 38.dp.toPx())
+                    lineTo(cursorX + 17.dp.toPx(), cursorY + 18.dp.toPx())
+                    lineTo(cursorX + 30.dp.toPx(), cursorY + 17.dp.toPx())
+                    close()
+                }
+                drawLine(
+                    color = Color(0xFF56DDF5).copy(alpha = 0.78f),
+                    start = Offset(cursorX, cursorY),
+                    end = Offset(cursorX - 28.dp.toPx(), cursorY + 46.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
                 )
+                drawPath(cursorPath, color = Color(0xFF061522))
+                drawPath(cursorPath, color = Color.White, style = Stroke(width = 1.8.dp.toPx()))
+            }
+
+            if (!reducedMotion && rebuild >= 0.92f && latestResult == null) {
+                drawRoundRect(
+                    color = Color(0xFF55DFF5).copy(alpha = 0.78f),
+                    topLeft = Offset(size.width * 0.12f, size.height * 0.14f),
+                    size = Size(size.width * 0.76f, size.height * 0.66f),
+                    cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp).padding(horizontal = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xE90A1728),
+                border = BorderStroke(1.2.dp, Color(0xFF55DFF5).copy(alpha = 0.78f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(11.dp),
+                ) {
+                    Text(
+                        text = "SWARM REBUILD  //  RESTORE CORE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF70E7F8),
+                    )
+                    Text(
+                        text = "กำลังกู้คืนข้อมูลสำรอง",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = when {
+                            isSuccess -> "RECONSTRUCTION COMPLETE"
+                            isFailure -> "RESTORE TRANSACTION FAILED"
+                            else -> "REASSEMBLING APPLICATION STATE"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF96B8CB),
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color(0xFF183247)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progressFraction)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF62E6F7)),
+                        )
+                    }
+                    stageNames.forEachIndexed { index, stage ->
+                        val complete = isSuccess && index <= 4 || (!isFailure && index < activeStep)
+                        val active = !isSuccess && !isFailure && index == activeStep
+                        val isTerminalFailure = isFailure && index == 4
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = when {
+                                    complete -> "✓"
+                                    active -> "◉"
+                                    isTerminalFailure -> "×"
+                                    else -> "○"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    complete -> Color(0xFF74F0B8)
+                                    active -> Color(0xFF6DE5F7)
+                                    isTerminalFailure -> Color(0xFFFF7888)
+                                    else -> Color(0xFF547286)
+                                },
+                            )
+                            Text(
+                                text = stage,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active || complete || isTerminalFailure) FontWeight.Bold else FontWeight.Medium,
+                                color = when {
+                                    complete -> Color(0xFFD1FFEB)
+                                    active -> Color.White
+                                    isTerminalFailure -> Color(0xFFFFA0AA)
+                                    else -> Color(0xFF7894A7)
+                                },
+                            )
+                            if (active && !reducedMotion) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                CircularProgressIndicator(
+                                    color = Color(0xFF66DFF2),
+                                    strokeWidth = 1.8.dp,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (!isSuccess && !isFailure) {
+                Text("PLEASE KEEP THE APP OPEN", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8BAABD))
             }
         }
     }
