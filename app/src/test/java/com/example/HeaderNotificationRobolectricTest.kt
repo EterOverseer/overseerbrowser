@@ -55,6 +55,7 @@ class HeaderNotificationRobolectricTest {
     }
     @Test
     fun `style D notification reveal stays on the capsule edge instead of striking through text`() {
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             TrueSeekrBrowserTheme(darkTheme = true) {
                 HeaderNotificationCapsuleSlot(
@@ -70,6 +71,7 @@ class HeaderNotificationRobolectricTest {
             }
         }
 
+        composeRule.mainClock.advanceTimeBy(900L)
         composeRule.onNodeWithTag("header_notification_capsule").assertIsDisplayed()
         composeRule.onNodeWithTag("header_notification_edge_glow").assertIsDisplayed()
     }

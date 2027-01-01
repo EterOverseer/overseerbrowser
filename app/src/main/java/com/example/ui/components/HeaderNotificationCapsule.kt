@@ -381,25 +381,27 @@ private fun HeaderCapsulePill(
                 }
             }
         }
-        if (animationStyle == "D" && animationProgress < 1f && !reducedMotion) {
+        if (animationStyle == "D" && capsule.kind != null && !reducedMotion) {
             Canvas(
                 Modifier.matchParentSize().testTag("header_notification_edge_glow"),
             ) {
-                // Reveal is anchored to the capsule's leading edge. A horizontal stroke
-                // crosses the text baseline and looks like a stray line, so keep the
-                // animated accent as a short vertical glow at the far left.
+                // Keep the glow on the capsule's leading edge for the entire message
+                // lifetime. A horizontal stroke crosses the text baseline and looks
+                // like a stray line; this vertical accent never overlays the text.
+                val progress = animationProgress.coerceIn(0f, 1f)
+                val settledAlpha = if (animationProgress < 1f) progress else 0.58f
                 val edgeX = 4.dp.toPx()
                 val edgeTop = size.height * 0.24f
                 val edgeBottom = size.height * 0.76f
                 drawLine(
-                    color = accent.copy(alpha = 0.92f * animationProgress.coerceIn(0f, 1f)),
+                    color = accent.copy(alpha = 0.92f * settledAlpha),
                     start = androidx.compose.ui.geometry.Offset(edgeX, edgeTop),
                     end = androidx.compose.ui.geometry.Offset(edgeX, edgeBottom),
                     strokeWidth = 8.dp.toPx(),
                     cap = androidx.compose.ui.graphics.StrokeCap.Round,
                 )
                 drawLine(
-                    color = Color.White.copy(alpha = 0.96f * animationProgress.coerceIn(0f, 1f)),
+                    color = Color.White.copy(alpha = 0.96f * settledAlpha),
                     start = androidx.compose.ui.geometry.Offset(edgeX, edgeTop),
                     end = androidx.compose.ui.geometry.Offset(edgeX, edgeBottom),
                     strokeWidth = 2.dp.toPx(),

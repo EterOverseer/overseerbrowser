@@ -688,11 +688,12 @@ private fun DrawScope.drawBackupFrame(
 }
 
 @Composable
-private fun FrameClock(): androidx.compose.runtime.MutableLongState {
+private fun FrameClock(enabled: Boolean): androidx.compose.runtime.MutableLongState {
     val frameMs = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(enabled) {
+        if (!enabled) return@LaunchedEffect
         var startNanos = 0L
-        while (true) {
+        while (enabled) {
             withFrameNanos { frameNanos ->
                 if (startNanos == 0L) startNanos = frameNanos
                 frameMs.longValue = ((frameNanos - startNanos) / 1_000_000L).coerceAtLeast(0L)
@@ -716,9 +717,10 @@ fun BackupVaultAnimationOverlay(
     onFinished: () -> Unit,
 ) {
     val reducedMotion = LocalReducedMotion.current
-    val frame = FrameClock()
     val stars = remember { seededStars() }
     val image = remember(capturedBitmap) { capturedBitmap?.takeIf { !it.isRecycled }?.asImageBitmap() }
+    val fallback = reducedMotion || image == null
+    val frame = FrameClock(enabled = !fallback)
     var resultAtMs by remember { mutableLongStateOf(-1L) }
     var finished by remember { mutableStateOf(false) }
     DisposableEffect(capturedBitmap) {
@@ -727,7 +729,6 @@ fun BackupVaultAnimationOverlay(
     LaunchedEffect(backupDone) {
         if (backupDone && resultAtMs < 0L) resultAtMs = frame.longValue
     }
-    val fallback = reducedMotion || image == null
     LaunchedEffect(backupDone, backupFailed, fallback) {
         if (fallback) {
             if (backupDone && !backupFailed) {
@@ -880,16 +881,16 @@ fun BackupRestoreLoadingOverlay(
     onRetry: (() -> Unit)? = null,
 ) {
     val reducedMotion = LocalReducedMotion.current
-    val frame = FrameClock()
     val image = remember(capturedBitmap) { capturedBitmap?.takeIf { !it.isRecycled }?.asImageBitmap() }
     val stars = remember { seededStars() }
     val shards = remember { seededShards() }
+    val fallback = reducedMotion || image == null
+    val frame = FrameClock(enabled = !fallback)
     var successStartMs by remember { mutableLongStateOf(-1L) }
     var finished by remember { mutableStateOf(false) }
     DisposableEffect(capturedBitmap) {
         onDispose { if (capturedBitmap != null && !capturedBitmap.isRecycled) capturedBitmap.recycle() }
     }
-    val fallback = reducedMotion || image == null
     LaunchedEffect(restoreResult, fallback) {
         when (restoreResult) {
             null -> Unit
