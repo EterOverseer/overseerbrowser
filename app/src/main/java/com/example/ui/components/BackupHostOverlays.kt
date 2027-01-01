@@ -67,6 +67,8 @@ class BackupHostController internal constructor(
         private set
     var backupAnimFailed by mutableStateOf(false)
         private set
+    var backupAnimFailureReason by mutableStateOf<String?>(null)
+        private set
     var pendingRetentionWarningFiles by mutableStateOf<List<BackupFileItem>>(emptyList())
         private set
     var skipRetentionWarningForFuture by mutableStateOf(false)
@@ -80,7 +82,14 @@ class BackupHostController internal constructor(
         private set
     var restoreLoadingResult by mutableStateOf<Boolean?>(null)
         private set
+    var restoreLoadingBitmap by mutableStateOf<Bitmap?>(null)
+        private set
+    var restoreLoadingStage by mutableStateOf("กำลังนำเข้าข้อมูลจากไฟล์สำรอง")
+        private set
     private var pendingRestoreMessage: String? = null
+    private var lastRestoreItem: BackupFileItem? = null
+    private var lastRestoreMode: ImportMode = ImportMode.REPLACE
+    private var lastRestoreCategories: Set<BackupCategory>? = null
 
     fun openManagements() {
         viewModel.refreshBackupFiles()
@@ -170,6 +179,7 @@ class BackupHostController internal constructor(
             backupAnimBitmap = captured
             backupAnimDone = false
             backupAnimFailed = false
+            backupAnimFailureReason = null
             backupDismissedToBackground = false
             pendingBackupErrorMsg = null
             pendingBackupSuccessName = null
@@ -208,6 +218,7 @@ class BackupHostController internal constructor(
                     }
                     is BackupRunResult.Failure -> {
                         pendingBackupErrorMsg = result.reason
+                        backupAnimFailureReason = result.reason
                         backupAnimFailed = true
                     }
                 }
@@ -221,6 +232,7 @@ class BackupHostController internal constructor(
         backupAnimBitmap = null
         backupAnimDone = false
         backupAnimFailed = false
+        backupAnimFailureReason = null
     }
 
     fun onBackupAnimationFinished() {
@@ -231,6 +243,7 @@ class BackupHostController internal constructor(
         backupAnimBitmap = null
         backupAnimDone = false
         backupAnimFailed = false
+        backupAnimFailureReason = null
         pendingBackupErrorMsg = null
         pendingBackupSuccessName = null
 
@@ -256,10 +269,18 @@ class BackupHostController internal constructor(
     }
 
     fun requestRestoreFromVaultItem(item: BackupFileItem) {
+        lastRestoreItem = item
         viewModel.requestBackupFileRestore(item) { ok, _ ->
-            if (ok) {
-                showManagementsSheet = false
-            }
+            if (ok) showManagementsSheet = false
+        }
+    }
+
+    fun retryRestore() {
+        val item = lastRestoreItem ?: return
+        val mode = lastRestoreMode
+        val categories = lastRestoreCategories
+        viewModel.requestBackupFileRestore(item) { ok, _ ->
+            if (ok) startRestore(mode, categories)
         }
     }
 
@@ -268,17 +289,25 @@ class BackupHostController internal constructor(
         selectedCategories: Set<BackupCategory>? = null,
     ) {
         if (restoreLoadingActive) return
+        lastRestoreMode = mode
+        lastRestoreCategories = selectedCategories
         showManagementsSheet = false
         restoreLoadingResult = null
         pendingRestoreMessage = null
+        restoreLoadingStage = "กำลังตรวจสอบข้อมูลสำรอง"
         restoreLoadingActive = true
-
-        viewModel.confirmApplyBackupImport(
-            mode = mode,
-            selectedCategories = selectedCategories,
-        ) { ok, message ->
-            pendingRestoreMessage = message ?: if (!ok) restoreFailedFallback else null
-            restoreLoadingResult = ok
+        scope.launch {
+            restoreLoadingBitmap = if (reducedMotionProvider()) null else captureWindowBitmapSafe(activity)
+            viewModel.confirmApplyBackupImport(
+                mode = mode,
+                selectedCategories = selectedCategories,
+                onFinished = { ok, message ->
+                    pendingRestoreMessage = message ?: if (!ok) restoreFailedFallback else null
+                    if (ok) viewModel.goHome()
+                    restoreLoadingResult = ok
+                },
+                onStageChanged = { stage -> restoreLoadingStage = stage },
+            )
         }
     }
 
@@ -286,10 +315,14 @@ class BackupHostController internal constructor(
         val message = pendingRestoreMessage
         restoreLoadingActive = false
         restoreLoadingResult = null
+        restoreLoadingBitmap = null
+        restoreLoadingStage = "กำลังนำเข้าข้อมูลจากไฟล์สำรอง"
         pendingRestoreMessage = null
 
         if (succeeded) {
             viewModel.refreshBackupFiles()
+        } else {
+            showManagementsSheet = true
         }
         if (!message.isNullOrBlank()) {
             scope.launch {
@@ -559,6 +592,9 @@ fun BackupHostOverlays(
             stageLabel = backupStageText,
             progressPercent = backupProgressPercent,
             elapsedMs = backupElapsedMs,
+            failureReason = controller.backupAnimFailureReason,
+            destinationIsServer = uiState.settings.backupScheduleConfig().destinationType.name.contains("SMB", ignoreCase = true) ||
+                uiState.settings.backupScheduleConfig().destinationType.name.contains("CLOUD", ignoreCase = true),
             onContinueInBackground = { controller.continueBackupInBackground() },
             onFinished = { controller.onBackupAnimationFinished() },
         )
@@ -567,6 +603,10 @@ fun BackupHostOverlays(
     if (controller.restoreLoadingActive) {
         BackupRestoreLoadingOverlay(
             restoreResult = controller.restoreLoadingResult,
+            capturedBitmap = controller.restoreLoadingBitmap,
+            stageLabel = controller.restoreLoadingStage,
+            failureReason = controller.restoreLoadingResult?.takeIf { !it }?.let { controller.restoreLoadingStage },
+            onRetry = { controller.retryRestore() },
             onFinished = { ok -> controller.onRestoreLoadingFinished(ok) },
         )
     }

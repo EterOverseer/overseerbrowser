@@ -6,6 +6,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import com.example.ui.components.BrowserTopBar
+import com.example.ui.components.HeaderCapsuleContent
+import com.example.ui.components.HeaderNotificationCapsuleSlot
 import com.example.ui.theme.TrueSeekrBrowserTheme
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -51,4 +53,25 @@ class HeaderNotificationRobolectricTest {
         assertTrue(composeRule.onAllNodesWithTag("header_notification_progress").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithTag("address_bar_container").fetchSemanticsNodes().isEmpty())
     }
+    @Test
+    fun `style D notification reveal stays on the capsule edge instead of striking through text`() {
+        composeRule.setContent {
+            TrueSeekrBrowserTheme(darkTheme = true) {
+                HeaderNotificationCapsuleSlot(
+                    capsule = HeaderCapsuleContent(
+                        key = "edge-glow-test",
+                        text = "กำลังดำเนินการ",
+                        kind = "progress",
+                    ),
+                    unreadCount = 0,
+                    onCapsuleClick = null,
+                    notificationAnimationStyle = "D",
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("header_notification_capsule").assertIsDisplayed()
+        composeRule.onNodeWithTag("header_notification_edge_glow").assertIsDisplayed()
+    }
+
 }

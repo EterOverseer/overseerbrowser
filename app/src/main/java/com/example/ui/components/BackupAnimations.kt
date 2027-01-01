@@ -2,22 +2,14 @@ package com.example.ui.components
 
 import android.app.Activity
 import android.graphics.Bitmap
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,15 +20,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -45,85 +31,181 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.res.stringResource
 import com.example.R
 import com.example.ui.design.LocalReducedMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import androidx.compose.runtime.withFrameNanos
 import kotlin.coroutines.resume
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.roundToInt
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
-/**
- * Safely captures the current Activity window using PixelCopy.
- * Returns null gracefully when unsupported (e.g. Robolectric, destroyed window, secure surface).
- */
+private const val DESIGN_W = 390f
+private const val DESIGN_H = 780f
+private val SpaceColor = Color(0xFF02040D)
+private val Cyan = Color(0xFF66D3E0)
+private val Success = Color(0xFF7DF0A8)
+private val Failure = Color(0xFFFF5470)
+private val HudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+    textAlign = Paint.Align.LEFT
+}
+private val SmallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = Typeface.create("sans-serif-monospace", Typeface.NORMAL)
+    textAlign = Paint.Align.LEFT
+}
+
+private data class SpaceStar(val x: Float, val y: Float, val z: Float)
+private data class ScreenShard(
+    val path: Path,
+    val cx: Float,
+    val cy: Float,
+    val dx: Float,
+    val dy: Float,
+    val rotation: Float,
+    val flip: Float,
+    val scale: Float,
+    val delay: Float,
+)
+
+private fun seededStars(): List<SpaceStar> {
+    val random = Random(0x5EED)
+    return List(130) {
+        SpaceStar(random.nextFloat() * DESIGN_W, random.nextFloat() * DESIGN_H, 0.2f + random.nextFloat() * 0.8f)
+    }
+}
+
+private fun seededShards(): List<ScreenShard> {
+    val random = Random(0x70A57)
+    val grid = Array(8) { row ->
+        Array(6) { col ->
+            val edge = row == 0 || row == 7 || col == 0 || col == 5
+            val x = col * DESIGN_W / 5f + if (edge) 0f else random.nextFloat() * 44f - 22f
+            val y = row * DESIGN_H / 7f + if (edge) 0f else random.nextFloat() * 44f - 22f
+            Offset(x, y)
+        }
+    }
+    val result = ArrayList<ScreenShard>(70)
+    for (row in 0 until 7) for (col in 0 until 5) {
+        val a = grid[row][col]
+        val b = grid[row][col + 1]
+        val c = grid[row + 1][col]
+        val d = grid[row + 1][col + 1]
+        val triangles = if ((row + col) % 2 == 0) {
+            listOf(Triple(a, b, d), Triple(a, d, c))
+        } else {
+            listOf(Triple(a, b, c), Triple(b, d, c))
+        }
+        triangles.forEach { tri ->
+            val cx = (tri.first.x + tri.second.x + tri.third.x) / 3f
+            val cy = (tri.first.y + tri.second.y + tri.third.y) / 3f
+            val path = Path().apply {
+                moveTo(tri.first.x, tri.first.y)
+                lineTo(tri.second.x, tri.second.y)
+                lineTo(tri.third.x, tri.third.y)
+                close()
+            }
+            val angle = kotlin.math.atan2(cy - 330f, cx - 195f) + random.nextFloat() - 0.5f
+            val radius = 50f + random.nextFloat() * 180f
+            result += ScreenShard(
+                path = path,
+                cx = cx,
+                cy = cy,
+                dx = cos(angle) * radius * 0.7f,
+                dy = sin(angle) * radius,
+                rotation = (random.nextFloat() * 4f - 2f),
+                flip = (random.nextFloat() * 4f - 2f),
+                scale = 0.6f + random.nextFloat() * 0.8f,
+                delay = random.nextFloat(),
+            )
+        }
+    }
+    return result
+}
+
+private fun clamp01(value: Float) = value.coerceIn(0f, 1f)
+private fun progress(t: Float, a: Float, b: Float) = clamp01((t - a) / (b - a))
+private fun easeOutQuart(x: Float): Float {
+    val v = 1f - clamp01(x)
+    return 1f - v * v * v * v
+}
+private fun easeInOutQuint(x: Float): Float {
+    val v = clamp01(x)
+    return if (v < 0.5f) 16f * v * v * v * v * v else 1f - (-(2f * v - 2f)).let { it * it * it * it * it } / 2f
+}
+private fun easeOutBack(x: Float): Float {
+    val v = clamp01(x) - 1f
+    return 1f + 1.6f * v * v * v + 0.6f * v * v
+}
+
 suspend fun captureWindowBitmapSafe(activity: Activity?): Bitmap? {
     if (activity == null || activity.isFinishing || activity.isDestroyed) return null
     val window = activity.window ?: return null
     val decor = window.decorView
-    val w = decor.width
-    val h = decor.height
-    if (w <= 0 || h <= 0) return null
-    // Scale down slightly for smooth 60fps Canvas slicing and low memory usage.
-    val maxDim = 960
-    val scale = if (max(w, h) > maxDim) maxDim.toFloat() / max(w, h).toFloat() else 1f
-    val outW = (w * scale).roundToInt().coerceAtLeast(1)
-    val outH = (h * scale).roundToInt().coerceAtLeast(1)
+    val width = decor.width
+    val height = decor.height
+    if (width <= 0 || height <= 0) return null
+    val maxDimension = 960
+    val scale = if (max(width, height) > maxDimension) maxDimension.toFloat() / max(width, height).toFloat() else 1f
+    val outWidth = (width * scale).toInt().coerceAtLeast(1)
+    val outHeight = (height * scale).toInt().coerceAtLeast(1)
     return try {
-        val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        suspendCancellableCoroutine { cont ->
+        val bitmap = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+        suspendCancellableCoroutine { continuation ->
             try {
                 PixelCopy.request(
                     window,
-                    Rect(0, 0, w, h),
+                    Rect(0, 0, width, height),
                     bitmap,
                     { result ->
-                        if (cont.isActive) {
-                            if (result == PixelCopy.SUCCESS) {
-                                cont.resume(bitmap)
-                            } else {
+                        if (continuation.isActive) {
+                            if (result == PixelCopy.SUCCESS) continuation.resume(bitmap)
+                            else {
                                 bitmap.recycle()
-                                cont.resume(null)
+                                continuation.resume(null)
                             }
-                        } else {
-                            bitmap.recycle()
-                        }
+                        } else bitmap.recycle()
                     },
                     Handler(Looper.getMainLooper()),
                 )
             } catch (_: Throwable) {
                 bitmap.recycle()
-                if (cont.isActive) cont.resume(null)
+                if (continuation.isActive) continuation.resume(null)
             }
         }
     } catch (_: Throwable) {
@@ -131,35 +213,493 @@ suspend fun captureWindowBitmapSafe(activity: Activity?): Bitmap? {
     }
 }
 
-/**
- * Manual backup choreography (~3.5s):
- * 1) Screen shrinks into a card (750ms)
- * 2) Card squashes into a folder labelled "2seekr-backup" with jelly bounce
- * 3) Folder stretches & flies into a 3-unit server rack; lights blink while writing
- * 4) Rack squashes into a thin bright line and disappears
- *
- * Never blocks real backup execution; if [backupFailed] flips true, cancels immediately
- * and invokes [onFinished] so the caller shows the error message instead of success.
- */
-private fun translateBackupStageToThai(raw: String): String {
-    val s = raw.trim()
-    if (s.isEmpty()) return "กำลังเตรียมข้อมูล"
-    return when {
-        s.startsWith("Preparing", ignoreCase = true) -> "กำลังเตรียมข้อมูล"
-        s.startsWith("Packing", ignoreCase = true) -> {
-            val pct = Regex("""\((\d+%)\)""").find(s)?.groupValues?.getOrNull(1)
-            if (pct != null) "กำลังบีบอัดไฟล์สำรอง ($pct)" else "กำลังบีบอัดไฟล์สำรอง"
-        }
-        s.startsWith("Verifying archive", ignoreCase = true) -> "กำลังตรวจความถูกต้องของไฟล์"
-        s.startsWith("Uploading to SMB", ignoreCase = true) -> "กำลังอัปโหลดไปยัง SMB"
-        s.startsWith("Verifying SMB", ignoreCase = true) -> "กำลังตรวจไฟล์บน SMB"
-        s.startsWith("Applying SMB", ignoreCase = true) -> "กำลังจัดการจำนวนไฟล์บน SMB"
-        s.startsWith("Writing to", ignoreCase = true) -> "เขียนลงโฟลเดอร์สำรอง"
-        s.startsWith("Verifying checksum", ignoreCase = true) -> "กำลังตรวจค่าตรวจสอบ SHA-256"
-        s.startsWith("Applying Max Cap", ignoreCase = true) -> "กำลังจัดการจำนวนไฟล์สำรองสูงสุด"
-        s.startsWith("Completed", ignoreCase = true) -> "เสร็จแล้ว ✓"
-        else -> s
+private fun DrawScope.drawLabel(
+    value: String,
+    x: Float,
+    y: Float,
+    size: Float,
+    color: Color,
+    mono: Boolean = false,
+    center: Boolean = false,
+) {
+    val paint = if (mono) SmallPaint else HudPaint
+    paint.textSize = size
+    paint.color = color.toArgb()
+    paint.textAlign = if (center) Paint.Align.CENTER else Paint.Align.LEFT
+    drawContext.canvas.nativeCanvas.drawText(value, x, y, paint)
+}
+
+private fun DrawScope.drawSpaceBackground(
+    time: Float,
+    stars: List<SpaceStar>,
+    warp: Float = 0f,
+) {
+    drawRect(SpaceColor, size = Size(DESIGN_W, DESIGN_H))
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(Color(0x993B2A8A), Color(0x003B2A8A)),
+            center = Offset(330f, 150f),
+            radius = 340f,
+        ),
+        radius = 340f,
+        center = Offset(330f, 150f),
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(Color(0x660B6F80), Color(0x000B6F80)),
+            center = Offset(30f, 620f),
+            radius = 340f,
+        ),
+        radius = 340f,
+        center = Offset(30f, 620f),
+    )
+    val floorAlpha = 0.16f
+    for (i in -8..8) {
+        drawLine(
+            color = Cyan.copy(alpha = floorAlpha),
+            start = Offset(195f + 8f * i, 560f),
+            end = Offset(195f + 90f * i, 780f),
+            strokeWidth = 1f,
+        )
     }
+    for (i in 0 until 9) {
+        val phase = ((i + 0.8f * time) % 9f + 9f) % 9f / 9f
+        val y = 560f + 220f * phase * phase
+        drawLine(Cyan.copy(alpha = floorAlpha), Offset(0f, y), Offset(DESIGN_W, y), 1f)
+    }
+    stars.forEach { star ->
+        val y = (star.y + 22f * time * star.z) % DESIGN_H
+        val x = if (warp > 0f) 195f + (star.x - 195f) * (1f + 0.22f * warp) else star.x
+        val radius = 1.8f * star.z
+        if (warp > 0.01f) {
+            val dx = x - 195f
+            val dy = y - 550f
+            val length = 160f * warp * star.z
+            val mag = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+            drawLine(
+                color = Color.White.copy(alpha = 0.2f + 0.45f * star.z),
+                start = Offset(x - dx / mag * length, y - dy / mag * length),
+                end = Offset(x, y),
+                strokeWidth = max(0.8f, star.z * 1.8f),
+                cap = StrokeCap.Round,
+            )
+        } else {
+            drawCircle(Color.White.copy(alpha = star.z), radius, Offset(x, y))
+        }
+    }
+}
+
+private fun DrawScope.drawHud(
+    label: String,
+    actualPercent: Int?,
+    progressWidth: Float,
+    spinnerAngle: Float,
+    paintColor: Color = Cyan,
+) {
+    val inset = 10f
+    val length = 24f
+    val points = listOf(
+        Offset(inset, inset) to Offset(inset + length, inset),
+        Offset(inset, inset) to Offset(inset, inset + length),
+        Offset(DESIGN_W - inset, inset) to Offset(DESIGN_W - inset - length, inset),
+        Offset(DESIGN_W - inset, inset) to Offset(DESIGN_W - inset, inset + length),
+        Offset(inset, DESIGN_H - inset) to Offset(inset + length, DESIGN_H - inset),
+        Offset(inset, DESIGN_H - inset) to Offset(inset, DESIGN_H - inset - length),
+        Offset(DESIGN_W - inset, DESIGN_H - inset) to Offset(DESIGN_W - inset - length, DESIGN_H - inset),
+        Offset(DESIGN_W - inset, DESIGN_H - inset) to Offset(DESIGN_W - inset, DESIGN_H - inset - length),
+    )
+    points.forEach { drawLine(paintColor.copy(alpha = 0.7f), it.first, it.second, 2f) }
+    drawLabel(label.uppercase().take(32), 24f, 32f, 10f, paintColor, mono = true)
+    if (actualPercent != null) {
+        drawLabel(actualPercent.coerceIn(0, 100).toString().padStart(3, ' ') + "%", 366f, 32f, 10f, paintColor, mono = true)
+    } else {
+        drawArc(
+            color = paintColor,
+            startAngle = spinnerAngle,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = Offset(354f, 20f),
+            size = Size(12f, 12f),
+            style = Stroke(1.7f),
+        )
+    }
+    drawRect(paintColor.copy(alpha = 0.22f), Offset(24f, 40f), Size(342f, 2f))
+    if (actualPercent != null) {
+        drawRect(paintColor, Offset(24f, 40f), Size(342f * actualPercent.coerceIn(0, 100) / 100f, 2f))
+    } else if (progressWidth > 0f) {
+        drawRect(paintColor, Offset(24f, 40f), Size(342f * clamp01(progressWidth), 2f))
+    }
+}
+
+private fun DrawScope.drawRestoreShard(
+    image: androidx.compose.ui.graphics.ImageBitmap,
+    shard: ScreenShard,
+    time: Float,
+) {
+    val explode = easeOutQuart(progress(time, 0.7f, 1.9f))
+    val start = 2.2f + 2.4f * shard.delay
+    val settle = progress(time, start, start + 1f)
+    val k = explode * (1f - easeOutBack(settle))
+    val x = shard.cx + shard.dx * k
+    val y = shard.cy + shard.dy * k + sin(1.7f * time + 9f * shard.delay) * 6f * k
+    val scale = 1f + (shard.scale - 1f) * k
+    val fold = cos(shard.flip * k).coerceAtLeast(0.05f)
+    withTransform({
+        translate(x - shard.cx, y - shard.cy)
+        rotate(shard.rotation * k * 57.29578f, Offset(shard.cx, shard.cy))
+        scale(scale * fold, scale, Offset(shard.cx, shard.cy))
+    }) {
+        clipPath(shard.path) {
+            drawImage(
+                image,
+                dstOffset = IntOffset(0, 0),
+                dstSize = IntSize(DESIGN_W.toInt(), DESIGN_H.toInt()),
+            )
+        }
+        val edgeAlpha = if (settle < 1f) min(1f, abs(k) * 4f) * 0.7f
+        else 1f - progress(time, start + 1f, start + 1.4f)
+        drawPath(
+            shard.path,
+            color = (if (settle < 1f) Cyan else Color.White).copy(alpha = edgeAlpha.coerceIn(0f, 1f)),
+            style = Stroke(if (settle < 1f) 1f else 1.4f),
+        )
+    }
+}
+
+private fun DrawScope.drawCursor(x: Float, y: Float, alpha: Float) {
+    if (alpha <= 0.01f) return
+    val pointer = Path().apply {
+        moveTo(x, y)
+        lineTo(x, y + 18f)
+        lineTo(x + 4f, y + 14f)
+        lineTo(x + 8f, y + 21f)
+        lineTo(x + 12f, y + 19f)
+        lineTo(x + 8f, y + 12f)
+        lineTo(x + 14f, y + 12f)
+        close()
+    }
+    drawPath(pointer, Color.White.copy(alpha = alpha))
+    drawPath(pointer, Cyan.copy(alpha = alpha), style = Stroke(1.5f))
+}
+
+private fun DrawScope.drawRestoreFrame(
+    timeMs: Long,
+    image: androidx.compose.ui.graphics.ImageBitmap,
+    stars: List<SpaceStar>,
+    shards: List<ScreenShard>,
+    stageLabel: String,
+    restoreSucceeded: Boolean,
+    successElapsedMs: Long,
+) {
+    val time = timeMs / 1000f
+    drawSpaceBackground(time, stars)
+    if (time < 0.7f) {
+        drawImage(image, dstOffset = IntOffset.Zero, dstSize = IntSize(390, 780))
+        val amount = (time / 0.7f) * 30f
+        for (i in 0 until 14) {
+            val y = i * DESIGN_H / 14f
+            val h = (DESIGN_H / 14f) * (0.4f + (i % 4) * 0.15f)
+            val offset = sin((i * 17f) + time * 62f) * amount
+            drawImage(
+                image,
+                srcOffset = IntOffset(0, y.toInt()),
+                srcSize = IntSize(390, h.toInt().coerceAtLeast(1).coerceAtMost(780 - y.toInt())),
+                dstOffset = IntOffset(offset.toInt(), y.toInt()),
+                dstSize = IntSize(390, h.toInt().coerceAtLeast(1)),
+            )
+            drawRect(
+                if (i % 2 == 0) Color(0x55FF286E) else Color(0x5528F0FF),
+                Offset(offset - 30f, y),
+                Size(390f, 2f + amount * 0.2f),
+            )
+        }
+    } else {
+        if (time < 5.6f) {
+            shards.forEach { shard -> drawRestoreShard(image, shard, time) }
+        } else {
+            drawImage(image, dstOffset = IntOffset.Zero, dstSize = IntSize(390, 780))
+        }
+        val explode = easeOutQuart(progress(time, 0.7f, 1.9f))
+        if (time < 1.9f) {
+            drawCircle(
+                color = Cyan.copy(alpha = 1f - progress(time, 0.7f, 1.9f)),
+                radius = explode * 440f,
+                center = Offset(195f, 330f),
+                style = Stroke(6f),
+            )
+        }
+        if (time in 1.4f..5.9f) {
+            shards.forEach { shard ->
+                val start = 2.2f + 2.4f * shard.delay
+                val phase = progress(time, start - 0.8f, start)
+                val eased = easeInOutQuint(phase)
+                val x = shard.cx + shard.dx * (1f - eased) * 2.4f
+                val y = shard.cy + shard.dy * (1f - eased) * 2.4f
+                val current = progress(time, start - 0.8f, start + 1.3f)
+                val alpha = (1f - progress(time, start + 1f, start + 1.3f)).coerceIn(0f, 1f)
+                if (alpha > 0.01f) {
+                    drawLine(Cyan.copy(alpha = alpha * 0.45f), Offset(x, y), Offset(shard.cx, shard.cy), 1.5f)
+                    drawCursor(
+                        x = x + (shard.cx - x) * current,
+                        y = y + (shard.cy - y) * current,
+                        alpha = alpha,
+                    )
+                }
+            }
+        }
+    }
+    if (time in 5.9f..6.6f) {
+        val y = progress(time, 5.9f, 6.6f) * 870f
+        drawRect(
+            Brush.verticalGradient(
+                listOf(Color.Transparent, Cyan.copy(alpha = 0.24f), Color.Transparent),
+                startY = y - 90f,
+                endY = y,
+            ),
+            Offset(0f, y - 90f),
+            Size(DESIGN_W, 90f),
+        )
+        drawRect(Color.White.copy(alpha = 0.85f), Offset(0f, y), Size(DESIGN_W, 2f))
+    }
+    if (time >= 0.7f && time < 5.9f) {
+        drawHud("REBUILDING INTERFACE", null, progress(time, 2.2f, 5.9f), time * 160f)
+    } else if (time >= 5.9f) {
+        drawHud("RESTORE PROCESS", null, 0f, time * 160f)
+    }
+    if (time >= 6.5f) {
+        val panelIn = easeOutQuart(progress(time, 6.5f, 6.9f))
+        drawRect(Color(0xCC00040A).copy(alpha = panelIn), Offset.Zero, Size(DESIGN_W, DESIGN_H))
+        val ringSweep = if (restoreSucceeded) 360f else 90f
+        drawCircle(Cyan.copy(alpha = 0.2f * panelIn), 70f, Offset(195f, 240f), style = Stroke(8f))
+        drawArc(
+            color = if (restoreSucceeded) Success else Cyan,
+            startAngle = -90f,
+            sweepAngle = ringSweep,
+            useCenter = false,
+            topLeft = Offset(125f, 170f),
+            size = Size(140f, 140f),
+            style = Stroke(8f, cap = StrokeCap.Round),
+        )
+        if (!restoreSucceeded) {
+            drawArc(
+                color = Cyan.copy(alpha = 0.9f),
+                startAngle = time * 110f,
+                sweepAngle = 70f,
+                useCenter = false,
+                topLeft = Offset(105f, 150f),
+                size = Size(180f, 180f),
+                style = Stroke(1.5f),
+            )
+        }
+        val liveLabel = stageLabel.ifBlank { "กำลังประมวลผลการกู้คืนข้อมูล" }
+        drawLabel(if (restoreSucceeded) "RESTORE VERIFIED" else "RESTORE IN PROGRESS", 195f, 252f, 18f, if (restoreSucceeded) Success else Cyan, center = true)
+        drawRoundRect(
+            Color(0xFF121618),
+            Offset(28f, 362f),
+            Size(334f, 184f),
+            CornerRadius(10f),
+        )
+        drawRoundRect(
+            Cyan.copy(alpha = 0.75f * panelIn),
+            Offset(28f, 362f),
+            Size(334f, 184f),
+            CornerRadius(10f),
+            style = Stroke(1.2f),
+        )
+        drawLabel("> " + liveLabel.take(38), 46f, 410f, 14f, Color.White)
+        drawLabel(
+            if (restoreSucceeded) "OK" else "WAIT",
+            342f,
+            410f,
+            12f,
+            if (restoreSucceeded) Success else Cyan,
+            mono = true,
+        )
+        drawLine(Cyan.copy(alpha = 0.18f), Offset(46f, 430f), Offset(344f, 430f), 1f)
+        drawLabel("สถานะจากการทำงานจริง", 46f, 458f, 11f, Color(0xFF9CB9C0))
+        drawLabel(
+            if (restoreSucceeded) "ข้อมูลได้รับการตรวจสอบและใช้แล้ว" else "รอผลจากฐานข้อมูลและระบบจัดเก็บ",
+            46f,
+            485f,
+            11f,
+            Color.White.copy(alpha = 0.9f),
+        )
+        drawRect(Cyan.copy(alpha = 0.18f), Offset(46f, 526f), Size(298f, 4f))
+        drawRect(
+            if (restoreSucceeded) Success else Cyan,
+            Offset(46f, 526f),
+            Size(if (restoreSucceeded) 298f else 44f, 4f),
+        )
+        if (restoreSucceeded) {
+            val elapsed = successElapsedMs.coerceAtLeast(0L)
+            val u = easeOutQuart(progress(elapsed.toFloat() / 1000f, 0.6f, 1.4f))
+            drawCircle(
+                color = Success.copy(alpha = 1f - u),
+                radius = 70f + 130f * u,
+                center = Offset(195f, 240f),
+                style = Stroke(4f),
+            )
+            drawLabel("SUCCESS", 195f, 612f, 20f + 18f * u, Success, center = true)
+            if (elapsed >= 600L) {
+                val reveal = easeInOutQuint(progress(elapsed.toFloat() / 1000f, 0.6f, 1.4f))
+                if (reveal > 0f) {
+                    drawCircle(Color.Transparent, radius = 440f * reveal, center = Offset(195f, 390f), blendMode = BlendMode.Clear)
+                    drawCircle(Cyan.copy(alpha = 1f - 0.6f * reveal), 440f * reveal, Offset(195f, 390f), style = Stroke(4f))
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawBackupDocument(
+    image: androidx.compose.ui.graphics.ImageBitmap?,
+    time: Float,
+) {
+    val k = easeInOutQuint(progress(time, 0.7f, 1.8f))
+    val m = easeInOutQuint(progress(time, 2f, 3.1f))
+    val centerX = 195f + 80f * sin(PI.toFloat() * m)
+    val centerY = (390f + (270f - 390f) * k) * (1f - m) + 566f * m
+    val shrink = 1f + (0.45f - 1f) * m
+    val width = (390f + (130f - 390f) * k) * shrink
+    val height = (780f + (165f - 780f) * k) * shrink
+    val left = centerX - width / 2f
+    val top = centerY - height / 2f
+    val fold = 36f * k * shrink
+    if (time >= 3.15f) return
+    val shape = Path().apply {
+        moveTo(left, top)
+        lineTo(left + width - fold, top)
+        lineTo(left + width, top + fold)
+        lineTo(left + width, top + height)
+        lineTo(left, top + height)
+        close()
+    }
+    withTransform({
+        rotate((1f - m) * 2.5f * sin(time * 3f), Offset(centerX, centerY))
+    }) {
+        clipPath(shape) {
+            if (image != null) {
+                drawImage(
+                    image,
+                    dstOffset = IntOffset(left.toInt(), top.toInt()),
+                    dstSize = IntSize(width.toInt().coerceAtLeast(1), height.toInt().coerceAtLeast(1)),
+                )
+            } else {
+                drawRect(Color(0xFF121618), Offset(left, top), Size(width, height))
+            }
+            drawRect(Color(0xE606303C), Offset(left, top), Size(width, height))
+            for (i in 0 until 7) {
+                val barW = if (i % 3 == 2) width * 0.4f else width * 0.7f
+                drawRoundRect(
+                    Cyan.copy(alpha = 0.54f),
+                    Offset(centerX - barW / 2f, centerY - height * 0.26f + height * 0.1f * i),
+                    Size(barW, max(2f, height * 0.025f)),
+                    CornerRadius(2f),
+                )
+            }
+        }
+        drawPath(shape, Color.White.copy(alpha = k), style = Stroke(2f))
+        drawPath(shape, Cyan.copy(alpha = 0.65f * k), style = Stroke(4f))
+    }
+}
+
+private fun DrawScope.drawDestination(server: Boolean, time: Float) {
+    val up = easeOutQuart(progress(time, 1.3f, 2.1f))
+    val alpha = up.coerceIn(0f, 1f)
+    if (server) {
+        for (i in 0 until 3) {
+            val top = 510f + i * 36f + (1f - up) * 80f
+            drawRoundRect(Color(0xFF16353C).copy(alpha = alpha), Offset(125f, top), Size(140f, 32f), CornerRadius(5f))
+            drawRoundRect(Cyan.copy(alpha = 0.75f * alpha), Offset(125f, top), Size(140f, 32f), CornerRadius(5f), style = Stroke(1.2f))
+            drawCircle(if ((time * 6.25f).toInt() % 3 == i) Success.copy(alpha = alpha) else Cyan.copy(alpha = 0.5f * alpha), 4f, Offset(238f, top + 16f))
+        }
+        drawLabel("SERVER / SMB", 195f, 655f, 12f, Cyan, mono = true, center = true)
+    } else {
+        val tabTop = 482f + (1f - up) * 80f
+        val bodyTop = 496f + (1f - up) * 80f
+        drawRoundRect(Color(0xFF1F6D79).copy(alpha = alpha), Offset(115f, tabTop), Size(70f, 26f), CornerRadius(7f))
+        drawRoundRect(Color(0xFF3AA9B8).copy(alpha = alpha), Offset(115f, bodyTop), Size(160f, 108f), CornerRadius(10f))
+        drawRoundRect(Color.White.copy(alpha = 0.65f * alpha), Offset(115f, bodyTop), Size(160f, 108f), CornerRadius(10f), style = Stroke(1f))
+        drawLabel("2SEEKR BACKUP", 195f, 650f, 12f, Cyan, mono = true, center = true)
+    }
+}
+
+private fun DrawScope.drawBackupFrame(
+    elapsedMs: Long,
+    timelineMs: Long,
+    image: androidx.compose.ui.graphics.ImageBitmap?,
+    stars: List<SpaceStar>,
+    stageLabel: String,
+    actualPercent: Int,
+    server: Boolean,
+    done: Boolean,
+) {
+    val time = timelineMs / 1000f
+    val warp = progress(time, 3.8f, 4.7f)
+    val acceleratedTime = time + 8f * easeInOutQuint(progress(time, 3.8f, 5f))
+    drawSpaceBackground(acceleratedTime, stars, warp)
+    if (time < 0.8f) {
+        drawRect(Color.White.copy(alpha = 0.04f), Offset.Zero, Size(DESIGN_W, DESIGN_H))
+        val scanY = progress(time, 0f, 0.8f) * 870f
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, Cyan.copy(alpha = 0.27f), Color.Transparent), scanY - 90f, scanY),
+            Offset(0f, scanY - 90f),
+            Size(DESIGN_W, 90f),
+        )
+        drawLine(Color.White, Offset(0f, scanY), Offset(DESIGN_W, scanY), 2f)
+    }
+    drawDestination(server, time)
+    drawBackupDocument(image, time)
+    val m = easeInOutQuint(progress(time, 2f, 3.1f))
+    if (m > 0f && m < 1f) {
+        for (i in 0 until 29) {
+            val particleT = (m - 0.012f * i).coerceAtLeast(0f)
+            val x = 195f + 80f * sin(PI.toFloat() * particleT) + sin(7f * i + time * 9f) * i
+            val y = 390f + 176f * particleT + cos(5f * i + time * 7f) * 0.6f * i
+            val radius = 6f * (1f - i / 30f)
+            drawRect(Cyan.copy(alpha = 0.72f * (1f - i / 30f)), Offset(x, y), Size(radius, radius), blendMode = BlendMode.Plus)
+        }
+    }
+    val up = easeOutQuart(progress(time, 1.3f, 2.1f))
+    val glow = if (time in 3.1f..3.8f) sin(PI.toFloat() * progress(time, 3.1f, 3.8f)) else 0f
+    drawCircle(Cyan.copy(alpha = (up * (1f - warp) * (0.14f + 0.24f * glow)).coerceIn(0f, 1f)), 108f + 28f * glow, Offset(195f, 628f))
+    drawArc(Cyan.copy(alpha = up * (1f - warp)), 2f * time * 57.29578f, 258f, false, Offset(85f, 518f), Size(220f, 220f), style = Stroke(4f))
+    drawArc(Cyan.copy(alpha = up * (1f - warp) * 0.6f), -time * 57.29578f, 172f, false, Offset(55f, 488f), Size(280f, 280f), style = Stroke(2f))
+    if (time >= 4.65f) {
+        val u = easeOutQuart(progress(time, 4.65f, 5.5f))
+        drawCircle(Color.White.copy(alpha = 1f - u), 230f * u, Offset(195f, 550f), style = Stroke(5f))
+        drawCircle(Cyan.copy(alpha = 1f - u), 140f * u, Offset(195f, 550f), style = Stroke(2f))
+    }
+    if (done && time >= 4.8f) {
+        val u = progress(time, 4.8f, 5.3f)
+        drawLabel("BACKUP COMPLETE", 195f, 400f + 20f * (1f - easeOutQuart(u)), 28f, Success.copy(alpha = u), center = true)
+        drawLabel("สำรองข้อมูลสำเร็จ", 195f, 432f, 15f, Success.copy(alpha = u), center = true)
+    }
+    if (time <= 6f) {
+        val phase = when {
+            time < 0.8f -> "CAPTURE"
+            time < 2f -> "PACKAGE"
+            time < 4.7f -> "TRANSFER"
+            else -> "COMPLETE"
+        }
+        val label = if (stageLabel.isBlank()) phase else stageLabel.take(28)
+        drawHud(label, if (actualPercent > 0 || done) actualPercent.coerceAtLeast(if (done) 100 else 0) else null, progress(time, 0f, 4.7f), elapsedMs / 4f)
+    }
+}
+
+@Composable
+private fun FrameClock(): androidx.compose.runtime.MutableLongState {
+    val frameMs = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        var startNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (startNanos == 0L) startNanos = frameNanos
+                frameMs.longValue = ((frameNanos - startNanos) / 1_000_000L).coerceAtLeast(0L)
+            }
+        }
+    }
+    return frameMs
 }
 
 @Composable
@@ -171,782 +711,264 @@ fun BackupVaultAnimationOverlay(
     progressPercent: Int = 0,
     elapsedMs: Long = 0L,
     onContinueInBackground: (() -> Unit)? = null,
+    failureReason: String? = null,
+    destinationIsServer: Boolean = false,
     onFinished: () -> Unit,
 ) {
     val reducedMotion = LocalReducedMotion.current
-    val cs = MaterialTheme.colorScheme
-    val progress = remember { Animatable(0f) }
-    val folderBounce = remember { Animatable(1f) }
-    var blinkPhase by remember { mutableIntStateOf(0) }
+    val frame = FrameClock()
+    val stars = remember { seededStars() }
+    val image = remember(capturedBitmap) { capturedBitmap?.takeIf { !it.isRecycled }?.asImageBitmap() }
+    var resultAtMs by remember { mutableLongStateOf(-1L) }
     var finished by remember { mutableStateOf(false) }
-
     DisposableEffect(capturedBitmap) {
-        onDispose {
-            if (capturedBitmap != null && !capturedBitmap.isRecycled) {
-                capturedBitmap.recycle()
+        onDispose { if (capturedBitmap != null && !capturedBitmap.isRecycled) capturedBitmap.recycle() }
+    }
+    LaunchedEffect(backupDone) {
+        if (backupDone && resultAtMs < 0L) resultAtMs = frame.longValue
+    }
+    val fallback = reducedMotion || image == null
+    LaunchedEffect(backupDone, backupFailed, fallback) {
+        if (fallback) {
+            if (backupDone || backupFailed) {
+                delay(300L)
+                if (!finished) {
+                    finished = true
+                    onFinished()
+                }
+            }
+        } else if (backupFailed) {
+            delay(250L)
+            if (!finished) {
+                finished = true
+                onFinished()
+            }
+        } else if (backupDone) {
+            val warpStart = max(3_800L, resultAtMs)
+            val finishAt = warpStart + 3_000L
+            while (frame.longValue < finishAt) delay(16L)
+            if (!finished) {
+                finished = true
+                onFinished()
             }
         }
     }
-
-    val latestDone by androidx.compose.runtime.rememberUpdatedState(backupDone)
-    val latestFailed by androidx.compose.runtime.rememberUpdatedState(backupFailed)
-
-    LaunchedEffect(Unit) {
-        // Presentation-only minimum: keep the feedback overlay visible for at least
-        // two seconds without delaying the backup operation or its I/O.
-        val overlayStartedAt = android.os.SystemClock.elapsedRealtime()
-        suspend fun waitForMinimumPresentation() {
-            val remaining = 2_000L - (android.os.SystemClock.elapsedRealtime() - overlayStartedAt)
-            if (remaining > 0L) delay(remaining)
-        }
-
-        if (reducedMotion) {
-            while (!latestDone && !latestFailed) {
-                delay(80L)
-            }
-            waitForMinimumPresentation()
-            if (!finished) {
-                finished = true
-                onFinished()
-            }
-            return@LaunchedEffect
-        }
-
-        // Keep the visual choreography perceptible even when the real backup finishes quickly.
-        // The animation never delays or changes backup I/O; it only controls the overlay presentation.
-        progress.animateTo(0.25f, animationSpec = tween(420, easing = FastOutSlowInEasing))
-        if (latestFailed) {
-            waitForMinimumPresentation()
-            if (!finished) {
-                finished = true
-                onFinished()
-            }
-            return@LaunchedEffect
-        }
-
-        progress.animateTo(0.50f, animationSpec = tween(360, easing = FastOutSlowInEasing))
-        folderBounce.snapTo(1.20f)
-        folderBounce.animateTo(
-            1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-        )
-        if (latestFailed) {
-            waitForMinimumPresentation()
-            if (!finished) {
-                finished = true
-                onFinished()
-            }
-            return@LaunchedEffect
-        }
-
-        progress.animateTo(0.75f, animationSpec = tween(420, easing = FastOutSlowInEasing))
-
-        // Wait strictly for real completion or failure (no fake-success timeout).
-        while (!latestDone && !latestFailed) {
-            blinkPhase = (blinkPhase + 1) % 6
-            delay(120L)
-        }
-        if (latestFailed) {
-            waitForMinimumPresentation()
-            if (!finished) {
-                finished = true
-                onFinished()
-            }
-            return@LaunchedEffect
-        }
-
-        // Give the rack a readable finish-and-collapse beat before closing the overlay.
-        progress.animateTo(1f, animationSpec = tween(360, easing = FastOutSlowInEasing))
-        waitForMinimumPresentation()
-        if (!finished) {
-            finished = true
-            onFinished()
-        }
-    }
-
-    val p = progress.value
-    val bitmapImage = remember(capturedBitmap) {
-        capturedBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
-    }
-    val thaiStage = translateBackupStageToThai(stageLabel)
-    val clampedPct = (if (backupDone) 100 else progressPercent).coerceIn(0, 100)
-    val elapsedSec = elapsedMs / 1000f
-
+    val resultAt = resultAtMs
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .zIndex(90f)
-            .background(cs.background.copy(alpha = if (reducedMotion) 0.9f else (p * 3.5f).coerceIn(0.6f, 0.96f)))
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    }
-                }
-            }
-            .testTag("backup_vault_animation_overlay"),
-        contentAlignment = Alignment.Center,
+        Modifier.fillMaxSize().zIndex(100f).background(SpaceColor).testTag("backup_vault_animation_overlay"),
     ) {
-        if (reducedMotion) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(24.dp),
-            ) {
-                BackupTwinRailProgressCard(
-                    title = if (backupDone) "เสร็จแล้ว ✓" else "กำลังสำรอง",
-                    percent = clampedPct,
-                    stageText = thaiStage,
-                    elapsedSeconds = elapsedSec,
-                )
-                if (onContinueInBackground != null && !backupDone && !backupFailed) {
-                    OutlinedButton(onClick = onContinueInBackground) {
-                        Text("ทำต่อในเบื้องหลัง")
-                    }
-                }
-            }
+        if (fallback) {
+            BackupPlainProgress(
+                title = if (backupFailed) "สำรองข้อมูลไม่สำเร็จ" else if (backupDone) "สำรองข้อมูลสำเร็จ" else "กำลังสำรองข้อมูล",
+                detail = failureReason ?: stageLabel.ifBlank { "ระบบกำลังบันทึกและตรวจสอบไฟล์สำรอง" },
+                done = backupDone,
+                failed = backupFailed,
+            )
         } else {
-            // Phase 1 & early Phase 2: Captured screen shrinking into a card
-            if (p < 0.45f) {
-                val cardT = (p / 0.25f).coerceIn(0f, 1f)
-                val squashT = ((p - 0.25f) / 0.20f).coerceIn(0f, 1f)
-                val scaleX = (1f - 0.56f * cardT) * (1f - 0.55f * squashT)
-                val scaleY = (1f - 0.56f * cardT) * (1f - 0.72f * squashT)
-                val cornerDp = (28f * cardT).dp
-                val alpha = (1f - squashT * 1.1f).coerceIn(0f, 1f)
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            this.scaleX = scaleX
-                            this.scaleY = scaleY
-                            this.alpha = alpha
-                            translationY = squashT * 40f
-                        }
-                        .clip(RoundedCornerShape(cornerDp))
-                        .border(2.dp, cs.primary.copy(alpha = 0.85f * cardT), RoundedCornerShape(cornerDp))
-                        .background(cs.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (bitmapImage != null) {
-                        Image(
-                            bitmap = bitmapImage,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(96.dp),
-                        )
-                    }
-                }
-            }
-
-            // Phase 2 & 3: "2seekr-backup" folder with jelly bounce, then stretching into rack
-            if (p in 0.28f..0.74f) {
-                val enterT = ((p - 0.28f) / 0.16f).coerceIn(0f, 1f)
-                val flyT = ((p - 0.50f) / 0.24f).coerceIn(0f, 1f)
-                val bounce = folderBounce.value
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = cs.surfaceVariant,
-                    border = androidx.compose.foundation.BorderStroke(2.dp, cs.primary),
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = (0.6f + 0.4f * enterT) * bounce * (1f - 0.55f * flyT)
-                            scaleY = (0.6f + 0.4f * enterT) * (2f - bounce) * (1f + 0.45f * flyT)
-                            translationY = (-240f * flyT)
-                            alpha = (enterT * (1f - (flyT - 0.6f).coerceAtLeast(0f) * 2.5f)).coerceIn(0f, 1f)
-                        },
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(56.dp),
-                        )
-                        Text(
-                            text = "2seekr-backup",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                        )
-                    }
-                }
-            }
-
-            // Phase 3 & 4: 3-unit server rack with blinking lights, squashing into bright line
-            if (p >= 0.52f) {
-                val rackIn = ((p - 0.52f) / 0.16f).coerceIn(0f, 1f)
-                val squashOut = ((p - 0.80f) / 0.14f).coerceIn(0f, 1f)
-                val fadeLine = ((p - 0.94f) / 0.06f).coerceIn(0f, 1f)
-                Column(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = (0.85f + 0.15f * rackIn) * (1f + 0.25f * squashOut)
-                            scaleY = ((0.85f + 0.15f * rackIn) * (1f - 0.97f * squashOut)).coerceAtLeast(0.02f)
-                            alpha = (rackIn * (1f - fadeLine)).coerceIn(0f, 1f)
-                        }
-                        .width(240.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (squashOut > 0.7f) cs.primary else cs.surfaceVariant)
-                        .border(2.dp, cs.primary.copy(alpha = 0.85f), RoundedCornerShape(18.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    repeat(3) { unitIdx ->
-                        val lit = ((blinkPhase + unitIdx) % 3 == 0)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(cs.surface)
-                                .border(1.dp, cs.outline.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(88.dp)
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                                    .background(cs.onSurfaceVariant.copy(alpha = 0.35f)),
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (lit) cs.primary else cs.outline.copy(alpha = 0.3f)),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (!lit && unitIdx == 1) cs.secondary else cs.outline.copy(alpha = 0.3f),
-                                        ),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Twin-rail progress card with real percentage, Thai stage text, and elapsed seconds.
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 20.dp, vertical = 48.dp)
-                    .alpha((1f - ((p - 0.92f) / 0.08f).coerceIn(0f, 1f))),
+            Canvas(
+                Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.testTag("backup_cosmic_canvas"),
             ) {
-                BackupTwinRailProgressCard(
-                    title = if (backupDone) "เสร็จแล้ว ✓" else "กำลังสำรอง",
-                    percent = clampedPct,
-                    stageText = thaiStage,
-                    elapsedSeconds = elapsedSec,
-                )
-                if (onContinueInBackground != null && !backupDone && !backupFailed) {
-                    OutlinedButton(onClick = onContinueInBackground) {
-                        Text("ทำต่อในเบื้องหลัง")
+                drawRect(SpaceColor, size = size)
+                val scale = min(size.width / DESIGN_W, size.height / DESIGN_H)
+                val left = (size.width - DESIGN_W * scale) / 2f
+                val top = (size.height - DESIGN_H * scale) / 2f
+                withTransform({ translate(left, top); scale(scale, scale, Offset.Zero) }) {
+                    val elapsed = frame.longValue
+                    val timeline = when {
+                        elapsed < 3_800L -> elapsed
+                        !backupDone -> 3_800L + (elapsed % 480L)
+                        else -> 3_800L + (elapsed - max(3_800L, resultAt))
                     }
+                    drawBackupFrame(
+                        elapsedMs = elapsedMs,
+                        timelineMs = timeline,
+                        image = image,
+                        stars = stars,
+                        stageLabel = stageLabel,
+                        actualPercent = progressPercent,
+                        server = destinationIsServer,
+                        done = backupDone,
+                    )
                 }
+            }
+            if (backupFailed) {
+                BackupResultPanel(
+                    title = "สำรองข้อมูลไม่สำเร็จ",
+                    detail = failureReason ?: stageLabel.ifBlank { "ระบบไม่สามารถยืนยันไฟล์สำรองได้" },
+                    success = false,
+                    onClose = {
+                        if (!finished) {
+                            finished = true
+                            onFinished()
+                        }
+                    },
+                )
+            } else if (!backupDone && onContinueInBackground != null) {
+                OutlinedButton(
+                    onClick = onContinueInBackground,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp),
+                ) { Text("ทำต่อในเบื้องหลัง") }
             }
         }
     }
 }
 
 @Composable
-private fun BackupTwinRailProgressCard(
-    title: String,
-    percent: Int,
-    stageText: String,
-    elapsedSeconds: Float,
-) {
-    val cs = MaterialTheme.colorScheme
-    val locale = LocalConfiguration.current.locales[0]
-    val fraction = (percent / 100f).coerceIn(0f, 1f)
+private fun BackupPlainProgress(title: String, detail: String, done: Boolean, failed: Boolean) {
     Surface(
-        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp),
-        color = cs.surfaceContainer,
-        border = androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("backup_twin_rail_progress_card"),
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize().padding(28.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
-                )
-                Text(
-                    text = "$percent%",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.primary,
-                )
-            }
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp),
-            ) {
-                val railOffset = 3.5.dp.toPx()
-                val cy = size.height / 2f
-                val fillW = size.width * fraction
-                val trackColor = cs.outlineVariant
-                val progressColor = cs.primary
-                // Upper and lower parallel rails (track)
-                drawLine(trackColor, Offset(0f, cy - railOffset), Offset(size.width, cy - railOffset), strokeWidth = 1.5.dp.toPx())
-                drawLine(trackColor, Offset(0f, cy + railOffset), Offset(size.width, cy + railOffset), strokeWidth = 1.5.dp.toPx())
-                // Filled progress rails
-                if (fillW > 0f) {
-                    drawLine(progressColor, Offset(0f, cy - railOffset), Offset(fillW, cy - railOffset), strokeWidth = 2.dp.toPx())
-                    drawLine(progressColor, Offset(0f, cy + railOffset), Offset(fillW, cy + railOffset), strokeWidth = 2.dp.toPx())
-                }
-                // Center dots every 12dp
-                val step = 12.dp.toPx()
-                var x = 4.dp.toPx()
-                while (x <= size.width - 2.dp.toPx()) {
-                    drawCircle(
-                        color = if (x <= fillW) progressColor else trackColor,
-                        radius = 1.5.dp.toPx(),
-                        center = Offset(x, cy),
-                    )
-                    x += step
-                }
-            }
-            Text(
-                text = stageText,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                text = String.format(locale, "ใช้เวลา %.1f วินาที", elapsedSeconds),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant.copy(alpha = 0.8f),
-            )
+            if (!done && !failed) CircularProgressIndicator()
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(detail, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
-/**
- * Restore melt choreography (~2.5s):
- * 1) Ripple/wobble (0.35s)
- * 2) ~30 vertical strips falling with staggered correlated delays, accelerating, stretching up to 1.55x,
- *    rounded bottom ends + small accent wave rising/draining at bottom
- * 3) Plain background while [restoreResult] is still pending
- * 4) On success: new app launches from below, stretched tall, overshoots, settles with jelly bounce (900ms) + light haptic
- * 5) On failure: bounces back the captured old screen and calls [onFinished]
- *
- * Releases all bitmaps safely on dispose and blocks touch input while active.
- */
-/**
- * Full-screen restore loading state. Unlike the previous screen-melt transition,
- * this keeps the user on a clear loading page while the real restore transaction runs.
- */
+@Composable
+private fun BackupResultPanel(
+    title: String,
+    detail: String,
+    success: Boolean,
+    onClose: () -> Unit,
+    onRetry: (() -> Unit)? = null,
+) {
+    Surface(
+        modifier = Modifier.fillMaxSize().zIndex(2f),
+        color = Color(0xEE02040D),
+        contentColor = Color.White,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(28.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(if (success) "✓" else "!", style = MaterialTheme.typography.displayLarge, color = if (success) Success else Failure)
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = if (success) Success else Failure)
+            Text(detail, style = MaterialTheme.typography.bodyMedium)
+            if (onRetry != null) {
+                Button(onClick = onRetry) { Text("ลองใหม่") }
+            }
+            OutlinedButton(onClick = onClose) { Text("ปิด") }
+        }
+    }
+}
+
 @Composable
 fun BackupRestoreLoadingOverlay(
     restoreResult: Boolean?,
     onFinished: (Boolean) -> Unit,
+    capturedBitmap: Bitmap? = null,
+    stageLabel: String = "กำลังนำเข้าข้อมูลจากไฟล์สำรอง",
+    failureReason: String? = null,
+    onRetry: (() -> Unit)? = null,
 ) {
     val reducedMotion = LocalReducedMotion.current
-    val cs = MaterialTheme.colorScheme
-    val successReveal = remember { Animatable(0f) }
-
-    LaunchedEffect(restoreResult, reducedMotion) {
-        if (restoreResult == true) {
-            if (reducedMotion) {
-                successReveal.snapTo(1f)
-            } else {
-                successReveal.snapTo(0f)
-                successReveal.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                )
-            }
-        } else {
-            successReveal.snapTo(0f)
-        }
-    }
-
-    LaunchedEffect(restoreResult) {
-        val result = restoreResult ?: return@LaunchedEffect
-        // Keep the success badge visible through its complete reveal/bounce.
-        delay(
-            when {
-                reducedMotion -> 250L
-                result -> 1_050L
-                else -> 650L
-            },
-        )
-        onFinished(result)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .zIndex(110f)
-            .background(cs.background)
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    }
-                }
-            }
-            .testTag("backup_restore_loading_overlay"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier.padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            when (restoreResult) {
-                null -> CircularProgressIndicator(
-                    color = cs.primary,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(52.dp),
-                )
-                true -> {
-                    val reveal = successReveal.value.coerceIn(0f, 1f)
-                    Box(
-                        modifier = Modifier
-                            .size(88.dp)
-                            .testTag("backup_restore_success_badge"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = cs.primary.copy(alpha = 0.14f),
-                            border = BorderStroke(2.dp, cs.primary.copy(alpha = 0.72f)),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = 0.76f + reveal * 0.24f
-                                    scaleY = 0.76f + reveal * 0.24f
-                                    alpha = reveal
-                                },
-                        ) {}
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier
-                                .size(58.dp)
-                                .graphicsLayer {
-                                    scaleX = 0.58f + reveal * 0.42f
-                                    scaleY = 0.58f + reveal * 0.42f
-                                    alpha = reveal
-                                },
-                        )
-                    }
-                }
-                false -> Icon(
-                    imageVector = Icons.Rounded.WarningAmber,
-                    contentDescription = null,
-                    tint = cs.error,
-                    modifier = Modifier.size(56.dp),
-                )
-            }
-            Text(
-                text = when (restoreResult) {
-                    null -> "กำลังกู้คืนข้อมูลสำรอง"
-                    true -> "กู้คืนข้อมูลสำเร็จ"
-                    false -> "กู้คืนข้อมูลไม่สำเร็จ"
-                },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onBackground,
-            )
-            if (restoreResult == null) {
-                Text(
-                    text = "กำลังตรวจสอบและนำเข้าข้อมูล โปรดอย่าปิดแอป",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun RestoreMeltAnimationOverlay(
-    capturedBitmap: Bitmap?,
-    restoreResult: Boolean?, // null = applying, true = success, false = failed
-    onFinished: (Boolean) -> Unit,
-) {
-    val reducedMotion = LocalReducedMotion.current
-    val cs = MaterialTheme.colorScheme
-    val haptics = LocalHapticFeedback.current
-
-    val wobble = remember { Animatable(0f) }
-    val meltProgress = remember { Animatable(0f) }
-    val waveProgress = remember { Animatable(0f) }
-    val launchProgress = remember { Animatable(0f) }
-    var phase by remember { mutableStateOf("wobble") } // wobble | melt | waiting | launch | rollback
-
-    val stripCount = 30
-    val stripDelays = remember {
-        val rng = Random(42)
-        val raw = FloatArray(stripCount) { i ->
-            val centerBias = kotlin.math.abs(i - stripCount / 2f) / (stripCount / 2f)
-            val base = (1f - centerBias) * 0.18f + rng.nextFloat() * 0.22f
-            base
-        }
-        // Smooth neighbouring strips so drips feel cohesive.
-        FloatArray(stripCount) { i ->
-            val prev = raw[(i - 1).coerceAtLeast(0)]
-            val curr = raw[i]
-            val next = raw[(i + 1).coerceAtMost(stripCount - 1)]
-            ((prev + curr * 2f + next) / 4f).coerceIn(0f, 0.42f)
-        }
-    }
-
+    val frame = FrameClock()
+    val image = remember(capturedBitmap) { capturedBitmap?.takeIf { !it.isRecycled }?.asImageBitmap() }
+    val stars = remember { seededStars() }
+    val shards = remember { seededShards() }
+    var successStartMs by remember { mutableLongStateOf(-1L) }
+    var finished by remember { mutableStateOf(false) }
     DisposableEffect(capturedBitmap) {
-        onDispose {
-            if (capturedBitmap != null && !capturedBitmap.isRecycled) {
-                capturedBitmap.recycle()
+        onDispose { if (capturedBitmap != null && !capturedBitmap.isRecycled) capturedBitmap.recycle() }
+    }
+    val fallback = reducedMotion || image == null
+    LaunchedEffect(restoreResult, fallback) {
+        when (restoreResult) {
+            null -> Unit
+            false -> {
+                delay(if (fallback) 250L else 350L)
+                if (!finished) {
+                    finished = true
+                    onFinished(false)
+                }
+            }
+            true -> {
+                if (fallback) {
+                    delay(250L)
+                } else {
+                    val start = max(frame.longValue, 9_800L)
+                    successStartMs = start
+                    while (frame.longValue < start + 1_400L) delay(16L)
+                }
+                if (!finished) {
+                    finished = true
+                    onFinished(true)
+                }
             }
         }
     }
-
-    LaunchedEffect(Unit) {
-        if (reducedMotion) {
-            phase = "waiting"
-            var waited = 0L
-            while (restoreResult == null && waited < 20_000L) {
-                delay(100L)
-                waited += 100L
-            }
-            onFinished(restoreResult == true)
-            return@LaunchedEffect
-        }
-
-        // 1) Ripple / wobble (350ms)
-        phase = "wobble"
-        wobble.animateTo(1f, animationSpec = tween(350, easing = LinearEasing))
-
-        // 2) Vertical strips melt down with accent wave
-        phase = "melt"
-        meltProgress.animateTo(1f, animationSpec = tween(1100, easing = FastOutSlowInEasing))
-        waveProgress.animateTo(1f, animationSpec = tween(250, easing = FastOutSlowInEasing))
-
-        // 3) Wait on plain background while DB/prefs restore applies
-        phase = "waiting"
-        var waited = 0L
-        while (restoreResult == null && waited < 20_000L) {
-            delay(80L)
-            waited += 80L
-        }
-
-        val ok = restoreResult == true
-        if (ok) {
-            phase = "launch"
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            launchProgress.animateTo(
-                1f,
-                animationSpec = spring(
-                    dampingRatio = 0.58f,
-                    stiffness = 220f,
-                ),
-            )
-            delay(180L)
-            onFinished(true)
-        } else {
-            // Bounce old screen back up on failure.
-            phase = "rollback"
-            meltProgress.animateTo(
-                0f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-            )
-            delay(150L)
-            onFinished(false)
-        }
-    }
-
-    val bitmapImage = remember(capturedBitmap) {
-        capturedBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
-    }
-
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .zIndex(95f)
-            .background(cs.background)
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    }
-                }
-            }
-            .testTag("restore_melt_animation_overlay"),
-        contentAlignment = Alignment.Center,
+        modifier = Modifier.fillMaxSize().zIndex(110f).background(SpaceColor).testTag("backup_restore_loading_overlay"),
     ) {
-        if (reducedMotion) {
-            Text(
-                text = stringResource(R.string.backup_anim_restoring),
-                style = MaterialTheme.typography.titleMedium,
-                color = cs.onBackground,
-            )
-        } else if (phase == "launch") {
-            val lp = launchProgress.value
-            val stretchY = (1.28f - 0.28f * lp).coerceAtLeast(0.95f)
-            val scaleX = (0.86f + 0.14f * lp)
-            Surface(
-                color = cs.surfaceVariant,
-                shape = RoundedCornerShape(((1f - lp.coerceIn(0f, 1f)) * 32f).dp),
-                border = androidx.compose.foundation.BorderStroke(2.dp, cs.primary.copy(alpha = 0.9f)),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        translationY = (1f - lp) * size.height * 0.9f
-                        this.scaleY = stretchY
-                        this.scaleX = scaleX
-                        alpha = lp.coerceIn(0f, 1f)
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = stringResource(R.string.backup_screen_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = cs.primary,
-                    )
-                }
-            }
-        } else if (phase == "waiting") {
-            Text(
-                text = stringResource(R.string.backup_anim_restoring),
-                style = MaterialTheme.typography.labelLarge,
-                color = cs.onSurfaceVariant,
-            )
-        } else {
-            val primaryColor = cs.primary
-            val fallbackCardColor = cs.surfaceVariant
-            val wVal = wobble.value
-            val mVal = meltProgress.value
-            val drain = waveProgress.value
-
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stripW = size.width / stripCount.toFloat()
-                val wobbleOffset = if (phase == "wobble") sin(wVal * 4f * PI.toFloat()) * 14f else 0f
-
-                for (i in 0 until stripCount) {
-                    val d = stripDelays[i]
-                    val localT = ((mVal - d) / (1f - d)).coerceIn(0f, 1f)
-                    val accel = localT * localT
-                    val dropY = accel * size.height * 1.12f
-                    val stretch = 1f + accel * 0.55f // stretches up to 1.55x
-                    val drawW = stripW + 1.5f
-                    val left = i * stripW + wobbleOffset * (if (i % 2 == 0) 1f else 0.7f)
-                    val drawH = size.height * stretch
-                    val corner = (stripW * 0.45f * localT).coerceAtLeast(0f)
-
-                    val path = Path().apply {
-                        addRoundRect(
-                            androidx.compose.ui.geometry.RoundRect(
-                                left = left,
-                                top = dropY,
-                                right = left + drawW,
-                                bottom = dropY + drawH,
-                                bottomLeftCornerRadius = CornerRadius(corner, corner),
-                                bottomRightCornerRadius = CornerRadius(corner, corner),
-                            ),
-                        )
-                    }
-                    clipPath(path) {
-                        if (bitmapImage != null) {
-                            val srcX = ((i.toFloat() / stripCount) * bitmapImage.width).roundToInt()
-                                .coerceIn(0, (bitmapImage.width - 1).coerceAtLeast(0))
-                            val srcW = (bitmapImage.width / stripCount.toFloat()).roundToInt()
-                                .coerceAtLeast(1)
-                                .coerceAtMost((bitmapImage.width - srcX).coerceAtLeast(1))
-                            drawImage(
-                                image = bitmapImage,
-                                srcOffset = IntOffset(srcX, 0),
-                                srcSize = IntSize(srcW, bitmapImage.height),
-                                dstOffset = IntOffset(left.roundToInt(), dropY.roundToInt()),
-                                dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), drawH.roundToInt().coerceAtLeast(1)),
-                            )
-                        } else {
-                            drawRoundRect(
-                                color = fallbackCardColor,
-                                topLeft = Offset(left, dropY),
-                                size = Size(drawW, drawH),
-                                cornerRadius = CornerRadius(corner, corner),
-                            )
-                        }
-                    }
-                }
-
-                // Small accent wave rising and draining at the bottom.
-                val waveH = (sin(mVal * PI.toFloat()) * 42f * (1f - drain)).coerceAtLeast(0f)
-                if (waveH > 1f) {
-                    val wavePath = Path().apply {
-                        moveTo(0f, size.height)
-                        var x = 0f
-                        val step = 24f
-                        while (x <= size.width + step) {
-                            val y = size.height - waveH - sin((x / 90f) + mVal * 8f) * 10f
-                            lineTo(x, y)
-                            x += step
-                        }
-                        lineTo(size.width, size.height)
-                        close()
-                    }
-                    drawPath(wavePath, color = primaryColor.copy(alpha = 0.72f))
-                }
-            }
-            if (bitmapImage == null) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = cs.surface.copy(alpha = 0.92f),
+        if (fallback) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column(
+                    Modifier.fillMaxSize().padding(28.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    when (restoreResult) {
+                        null -> CircularProgressIndicator()
+                        true -> Text("✓", style = MaterialTheme.typography.displayLarge, color = Success)
+                        false -> Text("!", style = MaterialTheme.typography.displayLarge, color = Failure)
+                    }
                     Text(
-                        text = stringResource(R.string.backup_anim_restoring),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        when (restoreResult) {
+                            null -> "กำลังกู้คืนข้อมูลสำรอง"
+                            true -> "กู้คืนข้อมูลสำเร็จ"
+                            false -> "กู้คืนข้อมูลไม่สำเร็จ"
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    if (restoreResult == null) Text(stageLabel, style = MaterialTheme.typography.bodyMedium)
+                    if (restoreResult == false) Text(failureReason ?: "การกู้คืนไม่สำเร็จ", color = MaterialTheme.colorScheme.error)
+                }
+            }
+            if (restoreResult == false) {
+                Column(Modifier.align(Alignment.BottomCenter).padding(20.dp)) {
+                    if (onRetry != null) Button(onClick = onRetry) { Text("ลองใหม่") }
+                    OutlinedButton(onClick = { if (!finished) { finished = true; onFinished(false) } }) { Text("ปิด") }
+                }
+            }
+        } else {
+            Canvas(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .testTag("restore_cosmic_canvas"),
+            ) {
+                drawRect(SpaceColor, size = size)
+                val scale = min(size.width / DESIGN_W, size.height / DESIGN_H)
+                val left = (size.width - DESIGN_W * scale) / 2f
+                val top = (size.height - DESIGN_H * scale) / 2f
+                withTransform({ translate(left, top); scale(scale, scale, Offset.Zero) }) {
+                    drawRestoreFrame(
+                        timeMs = frame.longValue,
+                        image = image,
+                        stars = stars,
+                        shards = shards,
+                        stageLabel = stageLabel,
+                        restoreSucceeded = restoreResult == true && successStartMs >= 0L,
+                        successElapsedMs = if (successStartMs >= 0L) frame.longValue - successStartMs else 0L,
                     )
                 }
+            }
+            if (restoreResult == false) {
+                BackupResultPanel(
+                    title = "กู้คืนข้อมูลไม่สำเร็จ",
+                    detail = failureReason ?: "ระบบไม่สามารถกู้คืนข้อมูลทั้งหมดได้ ข้อมูลบางส่วนอาจถูกเปลี่ยนแปลงแล้ว",
+                    success = false,
+                    onClose = { if (!finished) { finished = true; onFinished(false) } },
+                    onRetry = onRetry,
+                )
             }
         }
     }

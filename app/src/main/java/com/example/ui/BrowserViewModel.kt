@@ -3527,6 +3527,7 @@ class BrowserViewModel(application: Application) :
         mode: ImportMode,
         selectedCategories: Set<BackupCategory>? = null,
         onFinished: (Boolean, String?) -> Unit = { _, _ -> },
+        onStageChanged: (String) -> Unit = {},
     ) {
         val pending = _pendingImportConfirmation.value ?: return
         val restoreStartedDuringInitialSetup = _showInitialSetup.value
@@ -3534,6 +3535,7 @@ class BrowserViewModel(application: Application) :
             selectedCategories ?: pending.availableCategories,
         )
         if (effectiveCategories.isEmpty()) {
+            onStageChanged("ไม่พบหมวดข้อมูลที่เลือก")
             onFinished(false, "กรุณาเลือกอย่างน้อย 1 หมวดข้อมูลก่อนกู้คืน")
             return
         }
@@ -3570,6 +3572,7 @@ class BrowserViewModel(application: Application) :
                 }
             }
             try {
+                onStageChanged("กำลังนำเข้าฐานข้อมูลและแท็บ")
                 processCenter.updateProgress(
                     jobId = pcJob.jobId,
                     currentStage = "Applying ${effectiveCategories.size} categories (${mode.name})",
@@ -3590,6 +3593,7 @@ class BrowserViewModel(application: Application) :
                         selectedCategories = effectiveCategories,
                     )
                 }
+                onStageChanged("กำลังปรับใช้เส้นทางโฟลเดอร์และการตั้งค่า")
                 if (BackupCategory.EXTENSIONS in effectiveCategories) {
                     val encodedPendingExt = BrowserDataBackupCodec.encodeExtensionsList(report.extensionsToReinstall)
                     repository.setBackupExtensionsToReinstallJson(encodedPendingExt)
@@ -3623,6 +3627,7 @@ class BrowserViewModel(application: Application) :
                     }
                 }
                 if (BackupCategory.TABS in effectiveCategories && mode == ImportMode.REPLACE) {
+                    onStageChanged("กำลังซิงก์แท็บกับเซสชันเบราว์เซอร์")
                     val remainingIds = repository.getTabsOnce().map { it.id }.toSet()
                     val obsoleteIds = sessions.keys.filter { it !in remainingIds }
                     obsoleteIds.forEach { oldId ->
@@ -3631,6 +3636,7 @@ class BrowserViewModel(application: Application) :
                         liveStatesFlow.update { it - oldId }
                     }
                 }
+                onStageChanged("กำลังรีเฟรชส่วนประกอบของเบราว์เซอร์")
                 val latestSettings = repository.settings.first()
                 adBlockEngine.globalEnabled = latestSettings.globalAdBlockEnabled
                 adFilterController.setGlobalEnabled(latestSettings.globalAdBlockEnabled)
@@ -3695,6 +3701,7 @@ class BrowserViewModel(application: Application) :
                 } else {
                     baseOkMsg
                 }
+                onStageChanged("กู้คืนข้อมูลสำเร็จ")
                 onFinished(true, okMsg)
             } catch (e: Exception) {
                 val errMsg = e.message?.takeIf { it.isNotBlank() }
@@ -3707,6 +3714,7 @@ class BrowserViewModel(application: Application) :
                     summaryMessage = "Backup import failed",
                     errorMessage = errMsg,
                 )
+                onStageChanged("กู้คืนไม่สำเร็จ")
                 onFinished(false, errMsg)
             }
         }

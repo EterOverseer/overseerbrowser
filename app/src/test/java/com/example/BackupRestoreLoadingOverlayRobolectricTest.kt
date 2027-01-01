@@ -39,5 +39,10 @@ class BackupRestoreLoadingOverlayRobolectricTest {
                 .fetchSemanticsNodes()
                 .isEmpty(),
         )
+        assertTrue(
+            composeRule.onAllNodesWithTag("restore_cosmic_canvas")
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
     }
 }
