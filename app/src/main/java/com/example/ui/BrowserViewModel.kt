@@ -1845,8 +1845,8 @@ class BrowserViewModel(application: Application) :
                     _mediaTabSnapshot.value = copyMediaTabSnapshot(preCapturedSnapshot)
                 } else {
                     sessions[tabId]?.captureSnapshotBitmap { bmp ->
-                        if (bmp != null && uiState.value.mediaTabId == tabId) {
-                            _mediaTabSnapshot.value = bmp
+                        if (uiState.value.mediaTabId == tabId) {
+                            _mediaTabSnapshot.value = copyMediaTabSnapshot(bmp)
                         }
                     }
                 }
