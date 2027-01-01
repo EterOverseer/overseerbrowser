@@ -794,7 +794,7 @@ fun BackupRestoreLoadingOverlay(
                         )
                     }
                     stageNames.forEachIndexed { index, stage ->
-                        val complete = isSuccess && index <= 4 || (!isFailure && index < activeStep)
+                        val complete = (isSuccess && index <= 4) || index < activeStep
                         val active = !isSuccess && !isFailure && index == activeStep
                         val isTerminalFailure = isFailure && index == 4
                         Row(
