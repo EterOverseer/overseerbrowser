@@ -1,7 +1,7 @@
 package com.example
 
 import android.graphics.Bitmap
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import com.example.ui.components.BackupRestoreLoadingOverlay
 import com.example.ui.components.BackupVaultAnimationOverlay
-import com.example.ui.design.LocalReducedMotion
 import com.example.ui.theme.TrueSeekrBrowserTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -54,9 +53,10 @@ class BackupRestoreLoadingOverlayRobolectricTest {
     @Test
     fun `restore overlay does not recycle captured bitmap when disposed`() {
         val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        val showOverlay = mutableStateOf(true)
         composeRule.setContent {
-            CompositionLocalProvider(LocalReducedMotion provides true) {
-                TrueSeekrBrowserTheme(darkTheme = true) {
+            TrueSeekrBrowserTheme(darkTheme = true, reducedMotion = true) {
+                if (showOverlay.value) {
                     BackupRestoreLoadingOverlay(
                         restoreResult = null,
                         capturedBitmap = bitmap,
@@ -66,17 +66,18 @@ class BackupRestoreLoadingOverlayRobolectricTest {
             }
         }
 
-        composeRule.setContent { }
-        assertFalse("Compose may still own the last recorded draw reference", bitmap.isRecycled)
-        bitmap.recycle()
+        composeRule.runOnIdle { showOverlay.value = false }
+        composeRule.waitForIdle()
+        assertFalse("Overlay disposal must not recycle a Bitmap still owned by Compose", bitmap.isRecycled)
     }
 
     @Test
     fun `backup overlay does not recycle captured bitmap when disposed`() {
         val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+        val showOverlay = mutableStateOf(true)
         composeRule.setContent {
-            CompositionLocalProvider(LocalReducedMotion provides true) {
-                TrueSeekrBrowserTheme(darkTheme = true) {
+            TrueSeekrBrowserTheme(darkTheme = true, reducedMotion = true) {
+                if (showOverlay.value) {
                     BackupVaultAnimationOverlay(
                         capturedBitmap = bitmap,
                         backupDone = false,
@@ -88,8 +89,8 @@ class BackupRestoreLoadingOverlayRobolectricTest {
             }
         }
 
-        composeRule.setContent { }
-        assertFalse("Compose may still own the last recorded draw reference", bitmap.isRecycled)
-        bitmap.recycle()
+        composeRule.runOnIdle { showOverlay.value = false }
+        composeRule.waitForIdle()
+        assertFalse("Overlay disposal must not recycle a Bitmap still owned by Compose", bitmap.isRecycled)
     }
 }
