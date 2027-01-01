@@ -231,6 +231,68 @@ private fun DrawScope.drawLabel(
     drawContext.canvas.nativeCanvas.drawText(value, x, y, paint)
 }
 
+private val PixelTechGlyphs = mapOf(
+    'R' to listOf("110", "101", "110", "101", "101"),
+    'E' to listOf("111", "100", "110", "100", "111"),
+    'S' to listOf("111", "100", "111", "001", "111"),
+    'T' to listOf("111", "010", "010", "010", "010"),
+    'O' to listOf("111", "101", "101", "101", "111"),
+    'V' to listOf("101", "101", "101", "101", "010"),
+    'I' to listOf("111", "010", "010", "010", "111"),
+    'F' to listOf("111", "100", "110", "100", "100"),
+    'D' to listOf("110", "101", "101", "101", "110"),
+    'N' to listOf("101", "111", "111", "111", "101"),
+    'P' to listOf("110", "101", "110", "100", "100"),
+    'G' to listOf("111", "100", "101", "101", "111"),
+)
+
+/**
+ * Compact 3x5 pixel lettering reserved for the restore ring's center status.
+ * Drawing the glyphs as square modules keeps the treatment crisp at every canvas scale
+ * without changing the surrounding animation or requiring an additional font asset.
+ */
+private fun DrawScope.drawPixelTechLabel(
+    value: String,
+    centerX: Float,
+    centerY: Float,
+    color: Color,
+) {
+    val text = value.uppercase()
+    val module = 1.75f
+    val totalWidth = text.fold(0f) { width, character ->
+        width + if (character == ' ') 2.15f * module else 3.75f * module
+    } - 0.75f * module
+    var cursorX = centerX - totalWidth / 2f
+    val topY = centerY - 2.5f * module
+
+    text.forEach { character ->
+        if (character == ' ') {
+            cursorX += 2.15f * module
+        } else {
+            val glyph = PixelTechGlyphs[character] ?: return@forEach
+            glyph.forEachIndexed { row, pattern ->
+                pattern.forEachIndexed { column, bit ->
+                    if (bit == '1') {
+                        val x = cursorX + column * module
+                        val y = topY + row * module
+                        drawRect(
+                            color.copy(alpha = 0.18f),
+                            topLeft = Offset(x - 0.35f, y - 0.35f),
+                            size = Size(module + 0.7f, module + 0.7f),
+                        )
+                        drawRect(
+                            color,
+                            topLeft = Offset(x + 0.12f, y + 0.12f),
+                            size = Size(module * 0.76f, module * 0.76f),
+                        )
+                    }
+                }
+            }
+            cursorX += 3.75f * module
+        }
+    }
+}
+
 private fun DrawScope.drawSpaceBackground(
     time: Float,
     stars: List<SpaceStar>,
@@ -495,7 +557,7 @@ private fun DrawScope.drawRestoreFrame(
             )
         }
         val liveLabel = stageLabel.ifBlank { "กำลังประมวลผลการกู้คืนข้อมูล" }
-        drawLabel(if (restoreSucceeded) "RESTORE VERIFIED" else "RESTORE IN PROGRESS", 195f, 252f, 18f, if (restoreSucceeded) Success else Cyan, center = true)
+        drawPixelTechLabel(if (restoreSucceeded) "RESTORE VERIFIED" else "RESTORE IN PROGRESS", centerX = 195f, centerY = 240f, color = if (restoreSucceeded) Success else Cyan)
         drawRoundRect(
             Color(0xFF121618),
             Offset(28f, 362f),
