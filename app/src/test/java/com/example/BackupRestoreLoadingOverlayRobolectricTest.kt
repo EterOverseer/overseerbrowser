@@ -10,8 +10,12 @@ import androidx.compose.ui.test.onNodeWithText
 import com.example.ui.components.BackupRestoreLoadingOverlay
 import com.example.ui.components.BackupVaultAnimationOverlay
 import com.example.ui.theme.TrueSeekrBrowserTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +52,32 @@ class BackupRestoreLoadingOverlayRobolectricTest {
                 .fetchSemanticsNodes()
                 .isEmpty(),
         )
+    }
+
+    @Test
+    fun `restore success waits for home preparation before finishing`() {
+        val prepareHome = AtomicReference<(() -> Unit)?>(null)
+        val finished = AtomicReference<Boolean?>(null)
+
+        composeRule.setContent {
+            TrueSeekrBrowserTheme(darkTheme = true, reducedMotion = true) {
+                BackupRestoreLoadingOverlay(
+                    restoreResult = true,
+                    onPrepareHome = { onReady -> prepareHome.set(onReady) },
+                    onFinished = { finished.set(it) },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNotNull("Successful restore must prepare the real Home destination", prepareHome.get())
+        assertNull("Overlay must remain until Home is prepared", finished.get())
+
+        composeRule.runOnIdle {
+            prepareHome.get()?.invoke()
+        }
+        composeRule.waitForIdle()
+        assertEquals(true, finished.get())
     }
 
     @Test

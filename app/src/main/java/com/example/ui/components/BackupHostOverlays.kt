@@ -336,10 +336,6 @@ class BackupHostController internal constructor(
 
         if (succeeded) {
             viewModel.refreshBackupFiles()
-            // Restore can be started while the dedicated media tab is visible.
-            // Clear that mode first because goHome() otherwise returns early.
-            viewModel.closeMediaTabView()
-            viewModel.goHome()
         }
         if (!message.isNullOrBlank()) {
             scope.launch {
@@ -624,6 +620,7 @@ fun BackupHostOverlays(
             stageLabel = controller.restoreLoadingStage,
             failureReason = controller.restoreFailureReason,
             onRetry = { controller.retryRestore() },
+            onPrepareHome = { onReady -> viewModel.prepareHomeAfterRestore(onReady) },
             onFinished = { ok -> controller.onRestoreLoadingFinished(ok) },
         )
     }

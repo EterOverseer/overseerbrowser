@@ -1234,46 +1234,56 @@ class BrowserViewModel(application: Application) :
     fun navigateTab(tabId: Long, url: String) {
         viewModelScope.launch {
             val tab = findTabById(tabId) ?: return@launch
-            val runtime = runtimes.getOrPut(tabId) { TabRuntime(tabId, url) }
-            runtime.clearInteractionSignals()
-            runtime.markExplicitNavigation()
-            runtime.currentPageUrl = url
+            performTabNavigation(tab, url)
+        }
+    }
 
-            updateLiveState(tabId) {
-                it.copy(
-                    sslFailure = null,
-                    pageError = null,
-                    lastBlockedEvent = null,
-                    blockedAdCount = 0,
-                )
+    private suspend fun performTabNavigation(
+        tab: TabEntity,
+        url: String,
+        onNavigated: (() -> Unit)? = null,
+    ) {
+        val tabId = tab.id
+        val runtime = runtimes.getOrPut(tabId) { TabRuntime(tabId, url) }
+        runtime.clearInteractionSignals()
+        runtime.markExplicitNavigation()
+        runtime.currentPageUrl = url
+
+        updateLiveState(tabId) {
+            it.copy(
+                sslFailure = null,
+                pageError = null,
+                lastBlockedEvent = null,
+                blockedAdCount = 0,
+            )
+        }
+
+        if (UrlUtils.isHomeUrl(url)) {
+            repository.upsertTab(
+                tab.copy(
+                    url = UrlUtils.HOME_URL,
+                    title = appContext.getString(R.string.tabs_home_title),
+                    lastAccessedAt = System.currentTimeMillis(),
+                    savedStateBlob = null,
+                ),
+            )
+            sessions[tabId]?.apply {
+                stop()
+                loadUrl("about:blank")
             }
-
-            if (UrlUtils.isHomeUrl(url)) {
-                repository.upsertTab(
-                    tab.copy(
-                        url = UrlUtils.HOME_URL,
-                        title = appContext.getString(R.string.tabs_home_title),
-                        lastAccessedAt = System.currentTimeMillis(),
-                        savedStateBlob = null,
-                    ),
-                )
-                sessions[tabId]?.apply {
-                    stop()
-                    loadUrl("about:blank")
-                }
-            } else {
-                repository.upsertTab(
-                    tab.copy(
-                        url = url,
-                        lastAccessedAt = System.currentTimeMillis(),
-                    ),
-                )
-                getOrCreateSession(tab).loadUrl(url)
-                if (tabId == uiState.value.mediaTabId) {
-                    mediaController.syncDedicatedTabNavigation(tabId, url, tab.title)
-                }
+        } else {
+            repository.upsertTab(
+                tab.copy(
+                    url = url,
+                    lastAccessedAt = System.currentTimeMillis(),
+                ),
+            )
+            getOrCreateSession(tab).loadUrl(url)
+            if (tabId == uiState.value.mediaTabId) {
+                mediaController.syncDedicatedTabNavigation(tabId, url, tab.title)
             }
         }
+        onNavigated?.invoke()
     }
 
     fun goBack() {
@@ -1323,6 +1333,47 @@ class BrowserViewModel(application: Application) :
         val active = uiState.value.activeTab ?: return
         val destination = resolveHomeDestination(uiState.value.settings.homepageUrl)
         navigateTab(active.id, destination)
+    }
+
+    /**
+     * Prepare the actual Home destination underneath the restore overlay.
+     * Unlike goHome(), this resolves the selected tab from the repository rather
+     * than relying on a possibly stale Compose snapshot immediately after REPLACE.
+     */
+    fun prepareHomeAfterRestore(onReady: () -> Unit) {
+        viewModelScope.launch {
+            closeMediaTabView()
+            activeSheetFlow.value = BrowserSheet.NONE
+
+            val incognito = isIncognitoModeFlow.value
+            val allTabs = repository.getTabsOnce()
+            val modeTabs = allTabs.filter { it.isIncognito == incognito }
+            val activeId = if (incognito) {
+                repository.activeIncognitoTabId.first()
+            } else {
+                repository.activeTabId.first()
+            }
+            val settings = repository.settings.first()
+            val destination = resolveHomeDestination(settings.homepageUrl)
+            val target = modeTabs.firstOrNull { it.id == activeId }
+                ?: modeTabs.firstOrNull()
+                ?: TabEntity(
+                    id = maxOf(System.currentTimeMillis(), (allTabs.maxOfOrNull { it.id } ?: 0L) + 1L),
+                    url = destination,
+                    title = if (UrlUtils.isHomeUrl(destination)) {
+                        appContext.getString(R.string.tabs_home_title)
+                    } else {
+                        UrlUtils.displayHostOrUrl(destination)
+                    },
+                    position = 0,
+                    isIncognito = incognito,
+                ).also { repository.upsertTab(it) }
+
+            if (activeId != target.id) {
+                setActiveTabIdForMode(target.id, incognito)
+            }
+            performTabNavigation(target, destination, onReady)
+        }
     }
 
     private suspend fun setActiveTabIdForMode(tabId: Long, isIncognito: Boolean) {

@@ -76,6 +76,9 @@ import kotlin.random.Random
 
 private const val DESIGN_W = 390f
 private const val DESIGN_H = 780f
+private const val RESTORE_SUCCESS_START_MS = 9_800L
+private const val RESTORE_SUCCESS_MESSAGE_MS = 600L
+private const val RESTORE_HOME_REVEAL_MS = 800L
 private val SpaceColor = Color(0xFF02040D)
 private val Cyan = Color(0xFF66D3E0)
 private val Success = Color(0xFF7DF0A8)
@@ -389,6 +392,7 @@ private fun DrawScope.drawRestoreFrame(
     stageLabel: String,
     restoreSucceeded: Boolean,
     successElapsedMs: Long,
+    homeRevealElapsedMs: Long,
 ) {
     val time = timeMs / 1000f
     drawSpaceBackground(time, stars)
@@ -531,19 +535,39 @@ private fun DrawScope.drawRestoreFrame(
         )
         if (restoreSucceeded) {
             val elapsed = successElapsedMs.coerceAtLeast(0L)
-            val u = easeOutQuart(progress(elapsed.toFloat() / 1000f, 0.6f, 1.4f))
-            drawCircle(
-                color = Success.copy(alpha = 1f - u),
-                radius = 70f + 130f * u,
-                center = Offset(195f, 240f),
-                style = Stroke(4f),
-            )
-            drawLabel("SUCCESS", 195f, 612f, 20f + 18f * u, Success, center = true)
-            if (elapsed >= 600L) {
-                val reveal = easeInOutQuint(progress(elapsed.toFloat() / 1000f, 0.6f, 1.4f))
+            if (homeRevealElapsedMs < 0L) {
+                // Claude draft: hold the verified SUCCESS state before navigating Home.
+                val pulse = easeOutQuart(
+                    progress(elapsed.toFloat() / 1000f, 0f, RESTORE_SUCCESS_MESSAGE_MS / 1000f),
+                )
+                drawCircle(
+                    color = Success.copy(alpha = 0.9f - pulse * 0.18f),
+                    radius = 70f + 34f * pulse,
+                    center = Offset(195f, 240f),
+                    style = Stroke(4f),
+                )
+                drawLabel("SUCCESS", 195f, 612f, 30f + 6f * pulse, Success, center = true)
+                drawLabel("กำลังกลับสู่หน้าแรก", 195f, 644f, 12f, Color.White.copy(alpha = 0.86f), center = true)
+            } else {
+                // The app has already prepared Home behind this overlay. Reveal it
+                // through the 800 ms circular aperture before disposing the overlay.
+                val reveal = easeInOutQuint(
+                    progress(homeRevealElapsedMs.toFloat() / 1000f, 0f, RESTORE_HOME_REVEAL_MS / 1000f),
+                )
+                val radius = 520f * reveal
                 if (reveal > 0f) {
-                    drawCircle(Color.Transparent, radius = 440f * reveal, center = Offset(195f, 390f), blendMode = BlendMode.Clear)
-                    drawCircle(Cyan.copy(alpha = 1f - 0.6f * reveal), 440f * reveal, Offset(195f, 390f), style = Stroke(4f))
+                    drawCircle(
+                        Color.Transparent,
+                        radius = radius,
+                        center = Offset(195f, 390f),
+                        blendMode = BlendMode.Clear,
+                    )
+                    drawCircle(
+                        Cyan.copy(alpha = 1f - 0.62f * reveal),
+                        radius,
+                        Offset(195f, 390f),
+                        style = Stroke(4f),
+                    )
                 }
             }
         }
@@ -875,6 +899,7 @@ private fun BackupResultPanel(
 fun BackupRestoreLoadingOverlay(
     restoreResult: Boolean?,
     onFinished: (Boolean) -> Unit,
+    onPrepareHome: (onReady: () -> Unit) -> Unit = { onReady -> onReady() },
     capturedBitmap: Bitmap? = null,
     stageLabel: String = "กำลังนำเข้าข้อมูลจากไฟล์สำรอง",
     failureReason: String? = null,
@@ -887,6 +912,7 @@ fun BackupRestoreLoadingOverlay(
     val fallback = reducedMotion || image == null
     val frame = FrameClock(enabled = !fallback)
     var successStartMs by remember { mutableLongStateOf(-1L) }
+    var homeRevealStartMs by remember { mutableLongStateOf(-1L) }
     var finished by remember { mutableStateOf(false) }
     // Do not manually recycle capturedBitmap. Compose may still hold its
     // ImageBitmap in a recorded GraphicsLayer for the final frame after this
@@ -901,9 +927,23 @@ fun BackupRestoreLoadingOverlay(
                 if (fallback) {
                     delay(250L)
                 } else {
-                    val start = max(frame.longValue, 9_800L)
+                    val start = max(frame.longValue, RESTORE_SUCCESS_START_MS)
                     successStartMs = start
-                    while (frame.longValue < start + 1_400L) delay(16L)
+                    // SUCCESS remains visible for 600 ms, matching the draft.
+                    while (frame.longValue < start + RESTORE_SUCCESS_MESSAGE_MS) delay(16L)
+                }
+
+                // Navigate the real browser state while the overlay remains mounted.
+                // The circular reveal must not start until Home is ready underneath.
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    onPrepareHome {
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
+                }
+
+                if (!fallback) {
+                    homeRevealStartMs = frame.longValue
+                    while (frame.longValue < homeRevealStartMs + RESTORE_HOME_REVEAL_MS) delay(16L)
                 }
                 if (!finished) {
                     finished = true
@@ -964,6 +1004,7 @@ fun BackupRestoreLoadingOverlay(
                         stageLabel = stageLabel,
                         restoreSucceeded = restoreResult == true && successStartMs >= 0L,
                         successElapsedMs = if (successStartMs >= 0L) frame.longValue - successStartMs else 0L,
+                        homeRevealElapsedMs = if (homeRevealStartMs >= 0L) frame.longValue - homeRevealStartMs else -1L,
                     )
                 }
             }
