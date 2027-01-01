@@ -86,6 +86,8 @@ class BackupHostController internal constructor(
         private set
     var restoreLoadingStage by mutableStateOf("กำลังนำเข้าข้อมูลจากไฟล์สำรอง")
         private set
+    var restoreFailureReason by mutableStateOf<String?>(null)
+        private set
     private var pendingRestoreMessage: String? = null
     private var lastRestoreItem: BackupFileItem? = null
     private var lastRestoreMode: ImportMode = ImportMode.REPLACE
@@ -279,8 +281,17 @@ class BackupHostController internal constructor(
         val item = lastRestoreItem ?: return
         val mode = lastRestoreMode
         val categories = lastRestoreCategories
-        viewModel.requestBackupFileRestore(item) { ok, _ ->
-            if (ok) startRestore(mode, categories)
+        // Dispose the failed overlay/bitmap before capturing the screen for the retry.
+        restoreLoadingActive = false
+        restoreLoadingResult = null
+        restoreLoadingBitmap = null
+        restoreFailureReason = null
+        pendingRestoreMessage = null
+        scope.launch {
+            kotlinx.coroutines.delay(100L)
+            viewModel.requestBackupFileRestore(item) { ok, _ ->
+                if (ok) startRestore(mode, categories)
+            }
         }
     }
 
@@ -294,6 +305,7 @@ class BackupHostController internal constructor(
         showManagementsSheet = false
         restoreLoadingResult = null
         pendingRestoreMessage = null
+        restoreFailureReason = null
         restoreLoadingStage = "กำลังตรวจสอบข้อมูลสำรอง"
         restoreLoadingActive = true
         scope.launch {
@@ -303,6 +315,7 @@ class BackupHostController internal constructor(
                 selectedCategories = selectedCategories,
                 onFinished = { ok, message ->
                     pendingRestoreMessage = message ?: if (!ok) restoreFailedFallback else null
+                    restoreFailureReason = if (!ok) message ?: restoreFailedFallback else null
                     if (ok) viewModel.goHome()
                     restoreLoadingResult = ok
                 },
@@ -317,12 +330,11 @@ class BackupHostController internal constructor(
         restoreLoadingResult = null
         restoreLoadingBitmap = null
         restoreLoadingStage = "กำลังนำเข้าข้อมูลจากไฟล์สำรอง"
+        restoreFailureReason = null
         pendingRestoreMessage = null
 
         if (succeeded) {
             viewModel.refreshBackupFiles()
-        } else {
-            showManagementsSheet = true
         }
         if (!message.isNullOrBlank()) {
             scope.launch {
@@ -605,7 +617,7 @@ fun BackupHostOverlays(
             restoreResult = controller.restoreLoadingResult,
             capturedBitmap = controller.restoreLoadingBitmap,
             stageLabel = controller.restoreLoadingStage,
-            failureReason = controller.restoreLoadingResult?.takeIf { !it }?.let { controller.restoreLoadingStage },
+            failureReason = controller.restoreFailureReason,
             onRetry = { controller.retryRestore() },
             onFinished = { ok -> controller.onRestoreLoadingFinished(ok) },
         )

@@ -730,21 +730,17 @@ fun BackupVaultAnimationOverlay(
     val fallback = reducedMotion || image == null
     LaunchedEffect(backupDone, backupFailed, fallback) {
         if (fallback) {
-            if (backupDone || backupFailed) {
+            if (backupDone && !backupFailed) {
                 delay(300L)
                 if (!finished) {
                     finished = true
                     onFinished()
                 }
             }
-        } else if (backupFailed) {
-            delay(250L)
-            if (!finished) {
-                finished = true
-                onFinished()
-            }
-        } else if (backupDone) {
-            val warpStart = max(3_800L, resultAtMs)
+        } else if (backupDone && !backupFailed) {
+            // Wait for the minimum capture/package sequence, then give the real
+            // successful write its full warp-and-reveal beat.
+            val warpStart = max(3_800L, frame.longValue)
             val finishAt = warpStart + 3_000L
             while (frame.longValue < finishAt) delay(16L)
             if (!finished) {
@@ -764,6 +760,19 @@ fun BackupVaultAnimationOverlay(
                 done = backupDone,
                 failed = backupFailed,
             )
+            if (backupFailed) {
+                BackupResultPanel(
+                    title = "สำรองข้อมูลไม่สำเร็จ",
+                    detail = failureReason ?: stageLabel.ifBlank { "ระบบไม่สามารถยืนยันไฟล์สำรองได้" },
+                    success = false,
+                    onClose = {
+                        if (!finished) {
+                            finished = true
+                            onFinished()
+                        }
+                    },
+                )
+            }
         } else {
             Canvas(
                 Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.testTag("backup_cosmic_canvas"),
@@ -884,13 +893,8 @@ fun BackupRestoreLoadingOverlay(
     LaunchedEffect(restoreResult, fallback) {
         when (restoreResult) {
             null -> Unit
-            false -> {
-                delay(if (fallback) 250L else 350L)
-                if (!finished) {
-                    finished = true
-                    onFinished(false)
-                }
-            }
+            // Keep the failure screen open until the user chooses Retry or Close.
+            false -> Unit
             true -> {
                 if (fallback) {
                     delay(250L)
