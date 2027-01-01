@@ -67,6 +67,7 @@ data class HeaderCapsuleContent(
     val isUpdate: Boolean = false,
     val isIncognito: Boolean = false,
     val isWaiting: Boolean = false,
+    val modeTargetIncognito: Boolean? = null,
 )
 
 /**
@@ -106,9 +107,9 @@ fun HeaderNotificationCapsuleSlot(
         }
     }
 
-    LaunchedEffect(displayedMessage?.key) {
-        if (displayedMessage?.isIncognito == true) {
-            onModeSwitchEffect?.invoke(isIncognito)
+    LaunchedEffect(displayedMessage?.key, displayedMessage?.modeTargetIncognito) {
+        displayedMessage?.modeTargetIncognito?.let { targetIncognito ->
+            onModeSwitchEffect?.invoke(targetIncognito)
         }
     }
 
@@ -383,19 +384,23 @@ private fun HeaderCapsulePill(
         }
         if (animationStyle == "D" && animationProgress < 1f && !reducedMotion) {
             Canvas(Modifier.matchParentSize()) {
-                val lineEnd = size.width * animationProgress.coerceIn(0f, 1f)
+                // The capsule reveals from its left edge; keep the glow there rather than
+                // drawing a strike through the text baseline.
+                val edgeX = 4.dp.toPx()
+                val edgeTop = size.height * 0.24f
+                val edgeBottom = size.height * 0.76f
                 drawLine(
-                    color = Color.White.copy(alpha = 0.78f),
-                    start = androidx.compose.ui.geometry.Offset(0f, size.height / 2f),
-                    end = androidx.compose.ui.geometry.Offset(lineEnd, size.height / 2f),
-                    strokeWidth = 4.dp.toPx(),
+                    color = accent.copy(alpha = 0.92f),
+                    start = androidx.compose.ui.geometry.Offset(edgeX, edgeTop),
+                    end = androidx.compose.ui.geometry.Offset(edgeX, edgeBottom),
+                    strokeWidth = 8.dp.toPx(),
                     cap = androidx.compose.ui.graphics.StrokeCap.Round,
                 )
                 drawLine(
-                    color = accent.copy(alpha = 0.95f),
-                    start = androidx.compose.ui.geometry.Offset(0f, size.height / 2f),
-                    end = androidx.compose.ui.geometry.Offset(lineEnd, size.height / 2f),
-                    strokeWidth = 8.dp.toPx(),
+                    color = Color.White.copy(alpha = 0.96f),
+                    start = androidx.compose.ui.geometry.Offset(edgeX, edgeTop),
+                    end = androidx.compose.ui.geometry.Offset(edgeX, edgeBottom),
+                    strokeWidth = 2.dp.toPx(),
                     cap = androidx.compose.ui.graphics.StrokeCap.Round,
                 )
             }

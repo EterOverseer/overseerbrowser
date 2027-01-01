@@ -281,6 +281,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val pendingHeaderMessages = remember { mutableStateListOf<BrowserUiEvent.ShowMessage>() }
     var incognitoHeaderNotice by remember { mutableStateOf<String?>(null) }
+    var notificationModeTargetIncognito by remember { mutableStateOf<Boolean?>(null) }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -420,7 +421,10 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     LaunchedEffect(incognitoHeaderNotice) {
         val shown = incognitoHeaderNotice ?: return@LaunchedEffect
         delay(2_000L)
-        if (incognitoHeaderNotice == shown) incognitoHeaderNotice = null
+        if (incognitoHeaderNotice == shown) {
+            incognitoHeaderNotice = null
+            notificationModeTargetIncognito = null
+        }
     }
 
     fun headerMessagePriority(message: String): Int {
@@ -648,6 +652,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     var blackHoleTransition by remember { mutableStateOf<com.example.ui.components.BlackHoleTransitionState?>(null) }
     var notificationModeEffectTarget by remember { mutableStateOf<Boolean?>(null) }
     var notificationModeEffectSequence by remember { mutableIntStateOf(0) }
+    var notificationModePlaybackSequence by remember { mutableIntStateOf(0) }
     var blackHoleSeq by remember { mutableIntStateOf(0) }
     var showSearchOverlay by remember { mutableStateOf(false) }
     var rootSizePx by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
@@ -826,6 +831,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                         )
                         incognitoHeaderNotice =
                             if (toIncognito) tabMovedToIncognitoMessage else tabMovedToNormalMessage
+                        notificationModeTargetIncognito = toIncognito
                         notificationModeEffectSequence++
                     } else {
                         dropDockFlightState = DropDockFlightState.SuckIntoModePad(
@@ -1299,6 +1305,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                                  text = incognitoHeaderNotice.orEmpty(),
                                  kind = "INCOGNITO",
                                  isIncognito = true,
+                                 modeTargetIncognito = notificationModeTargetIncognito,
                              )
                              snackbarHostState.currentSnackbarData != null -> {
                                  val snackbar = snackbarHostState.currentSnackbarData!!
@@ -1331,7 +1338,10 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                          },
                          unreadNotificationCount = processCenterState.unreadErrorCount + processCenterState.unreadWarningCount,
                          onHeaderCapsuleClick = { viewModel.openSheet(BrowserSheet.PROCESS_CENTER) },
-                         onNotificationModeEffect = { target -> notificationModeEffectTarget = target },
+                         onNotificationModeEffect = { target ->
+                              notificationModeEffectTarget = target
+                              notificationModePlaybackSequence++
+                          },
                     )
                 }
 
@@ -2111,6 +2121,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                     )
                     incognitoHeaderNotice =
                         if (finished.toIncognito) tabMovedToIncognitoMessage else tabMovedToNormalMessage
+                    notificationModeTargetIncognito = finished.toIncognito
                     notificationModeEffectSequence++
                 }
                 is DropDockFlightState.SuckIntoMediaPad -> {
@@ -2150,6 +2161,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             } else {
                 tabMovedToNormalMessage
             }
+            notificationModeTargetIncognito = targetAfterSwitch
             notificationModeEffectSequence++
         },
     )
@@ -2158,7 +2170,7 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
         com.example.ui.components.NotificationModeSwitchEffectOverlay(
             animationStyle = state.settings.notificationAnimationStyle,
             targetIncognito = target,
-            triggerKey = notificationModeEffectSequence,
+            triggerKey = notificationModePlaybackSequence,
             onFinished = { notificationModeEffectTarget = null },
         )
     }
