@@ -403,7 +403,7 @@ fun BackupVaultAnimationOverlay(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text("NODE 0\${unit + 1}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD6F5FC))
+                                    Text("NODE 0${unit + 1}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD6F5FC))
                                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                         repeat(2) { led ->
                                             Box(
@@ -665,7 +665,7 @@ fun BackupRestoreLoadingOverlay(
             val tileHeight = size.height / rows
             val fracture = fractureProgress.value.coerceIn(0f, 1f)
             val rebuild = rebuildProgress.value.coerceIn(0f, 1f)
-            if (!reducedMotion && fracture > 0f && rebuild < 1f) {
+            if (!reducedMotion && fracture > 0f) {
                 for (row in 0 until rows) {
                     for (column in 0 until columns) {
                         val baseX = column * tileWidth
