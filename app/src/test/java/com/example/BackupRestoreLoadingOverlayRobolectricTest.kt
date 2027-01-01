@@ -69,14 +69,12 @@ class BackupRestoreLoadingOverlayRobolectricTest {
             }
         }
 
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { prepareHome.get() != null }
         assertNotNull("Successful restore must prepare the real Home destination", prepareHome.get())
         assertNull("Overlay must remain until Home is prepared", finished.get())
 
-        composeRule.runOnIdle {
-            prepareHome.get()?.invoke()
-        }
-        composeRule.waitForIdle()
+        prepareHome.get()!!.invoke()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { finished.get() == true }
         assertEquals(true, finished.get())
     }
 

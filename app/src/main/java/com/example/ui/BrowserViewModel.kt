@@ -1372,7 +1372,18 @@ class BrowserViewModel(application: Application) :
             if (activeId != target.id) {
                 setActiveTabIdForMode(target.id, incognito)
             }
-            performTabNavigation(target, destination, onReady)
+            performTabNavigation(target, destination)
+            // Wait until the browser's combined UI state has published the selected
+            // tab and its real Home URL. Starting the reveal before this emission can
+            // expose the old page, especially immediately after a REPLACE import.
+            val expectedUrl = if (UrlUtils.isHomeUrl(destination)) UrlUtils.HOME_URL else destination
+            uiState.first { state ->
+                state.activeTabId == target.id &&
+                    state.activeTab?.id == target.id &&
+                    state.activeTab.url == expectedUrl &&
+                    state.activeSheet == BrowserSheet.NONE
+            }
+            onReady()
         }
     }
 
