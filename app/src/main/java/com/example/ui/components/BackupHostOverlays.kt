@@ -316,7 +316,8 @@ class BackupHostController internal constructor(
                 onFinished = { ok, message ->
                     pendingRestoreMessage = message ?: if (!ok) restoreFailedFallback else null
                     restoreFailureReason = if (!ok) message ?: restoreFailedFallback else null
-                    if (ok) viewModel.goHome()
+                    // Keep the current viewport stable while the success animation plays.
+                    // Navigation is performed after the overlay has fully finished.
                     restoreLoadingResult = ok
                 },
                 onStageChanged = { stage -> restoreLoadingStage = stage },
@@ -335,6 +336,10 @@ class BackupHostController internal constructor(
 
         if (succeeded) {
             viewModel.refreshBackupFiles()
+            // Restore can be started while the dedicated media tab is visible.
+            // Clear that mode first because goHome() otherwise returns early.
+            viewModel.closeMediaTabView()
+            viewModel.goHome()
         }
         if (!message.isNullOrBlank()) {
             scope.launch {

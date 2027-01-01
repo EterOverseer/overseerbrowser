@@ -67,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -99,6 +100,45 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/**
+ * Status-first backup lock control:
+ * - Red closed lock: the archive is currently protected.
+ * - Green open lock: the archive is currently unlocked.
+ * Tapping the control toggles the persisted archive lock metadata.
+ */
+@Composable
+internal fun BackupLockToggle(
+    isLocked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val unlockedGreen = Color(0xFF45D483)
+    IconButton(
+        onClick = onToggle,
+        enabled = enabled,
+        modifier = modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (isLocked) colors.errorContainer.copy(alpha = 0.9f)
+                else Color(0xFF123B27),
+            ),
+    ) {
+        Icon(
+            imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+            contentDescription = if (isLocked) {
+                "Locked — tap to unlock backup"
+            } else {
+                "Unlocked — tap to lock backup"
+            },
+            tint = if (isLocked) colors.error else unlockedGreen,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -359,18 +399,12 @@ fun BackupManagementsSheet(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                                     )
                                 }
-                                IconButton(
-                                    onClick = { onToggleLock(item) },
+                                BackupLockToggle(
+                                    isLocked = item.isLocked,
                                     enabled = !busy,
+                                    onToggle = { onToggleLock(item) },
                                     modifier = Modifier.testTag("backup_toggle_lock_${item.fileName}"),
-                                ) {
-                                    Icon(
-                                        imageVector = if (item.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                                        contentDescription = if (item.isLocked) "Unlock backup" else "Lock backup",
-                                        tint = if (item.isLocked) cs.primary else cs.onSurfaceVariant,
-                                        modifier = Modifier.size(19.dp),
-                                    )
-                                }
+                                )
                                 IconButton(
                                     onClick = { pendingDeleteItem = item },
                                     enabled = !busy && !item.isLocked,

@@ -28,7 +28,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -723,9 +722,10 @@ fun BackupVaultAnimationOverlay(
     val frame = FrameClock(enabled = !fallback)
     var resultAtMs by remember { mutableLongStateOf(-1L) }
     var finished by remember { mutableStateOf(false) }
-    DisposableEffect(capturedBitmap) {
-        onDispose { if (capturedBitmap != null && !capturedBitmap.isRecycled) capturedBitmap.recycle() }
-    }
+    // Do not manually recycle capturedBitmap. Compose may still hold its
+    // ImageBitmap in a recorded GraphicsLayer for the final frame after this
+    // composable leaves the composition; recycle() can crash that pending draw.
+    // The Bitmap is reclaimed normally after Compose releases its references.
     LaunchedEffect(backupDone) {
         if (backupDone && resultAtMs < 0L) resultAtMs = frame.longValue
     }
@@ -888,9 +888,10 @@ fun BackupRestoreLoadingOverlay(
     val frame = FrameClock(enabled = !fallback)
     var successStartMs by remember { mutableLongStateOf(-1L) }
     var finished by remember { mutableStateOf(false) }
-    DisposableEffect(capturedBitmap) {
-        onDispose { if (capturedBitmap != null && !capturedBitmap.isRecycled) capturedBitmap.recycle() }
-    }
+    // Do not manually recycle capturedBitmap. Compose may still hold its
+    // ImageBitmap in a recorded GraphicsLayer for the final frame after this
+    // composable leaves the composition; recycle() can crash that pending draw.
+    // The Bitmap is reclaimed normally after Compose releases its references.
     LaunchedEffect(restoreResult, fallback) {
         when (restoreResult) {
             null -> Unit
