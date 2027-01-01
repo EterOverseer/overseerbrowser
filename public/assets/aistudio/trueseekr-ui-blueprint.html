@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TrueSeekr GeckoBrowser — UI Blueprint &amp; Interactive Mockup (412×915 dp)</title>
+<style>
+  /* Exact tokens from app/src/main/java/com/example/ui/theme/Color.kt (Sea Glass default) */
+  :root {
+    --bg: #F5F7F7;
+    --surface: #FFFFFF;
+    --surface-elevated: #ECF0F0;
+    --surface-high: #E1E7E7;
+    --on-bg: #121818;
+    --on-surface-var: #4A5656;
+    --outline: #B8C4C4;
+    --outline-var: #DCE3E3;
+    --primary: #1F6F66;
+    --on-primary: #FFFFFF;
+    --primary-container: #CFEAE5;
+    --on-primary-container: #0B322E;
+    --secondary-container: #D7E5E3;
+    --page-bg: #FAFAFA;
+    --chrome-bg: #E8ECEC;
+    --measure: #D92D20;
+    --measure-bg: rgba(217, 45, 32, 0.92);
+    --measure-alt: #0B6BCB;
+  }
+  html[data-theme="dark"] {
+    --bg: #0E1213;
+    --surface: #151B1C;
+    --surface-elevated: #1C2426;
+    --surface-high: #242E30;
+    --on-bg: #EDF2F2;
+    --on-surface-var: #9BA8A8;
+    --outline: #344042;
+    --outline-var: #222B2D;
+    --primary: #82C1B4;
+    --on-primary: #082420;
+    --primary-container: #183935;
+    --on-primary-container: #BEE5DD;
+    --secondary-container: #223533;
+    --page-bg: #121718;
+    --chrome-bg: #090C0D;
+  }
+  html[data-theme="amoled"] {
+    --bg: #000000;
+    --surface: #0B0E0F;
+    --surface-elevated: #121618;
+    --surface-high: #1A2022;
+    --on-bg: #EDF2F2;
+    --on-surface-var: #9BA8A8;
+    --outline: #2A3336;
+    --outline-var: #1B2123;
+    --primary: #82C1B4;
+    --on-primary: #082420;
+    --primary-container: #183935;
+    --on-primary-container: #BEE5DD;
+    --secondary-container: #1C2B29;
+    --page-bg: #050708;
+    --chrome-bg: #000000;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Inter, "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+    background: var(--chrome-bg);
+    color: var(--on-bg);
+    line-height: 1.45;
+  }
+
+  header.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--surface);
+    border-bottom: 1px solid var(--outline-var);
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 700; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--on-surface-var); }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  button.chip {
+    appearance: none;
+    border: 1px solid var(--outline);
+    background: var(--surface-elevated);
+    color: var(--on-bg);
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 140ms ease;
+  }
+  button.chip:hover { border-color: var(--primary); }
+  button.chip.active {
+    background: var(--primary);
+    color: var(--on-primary);
+    border-color: var(--primary);
+  }
+  button.chip.toggle-xray.active {
+    background: var(--measure);
+    border-color: var(--measure);
+    color: #fff;
+  }
+
+  .workspace {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 20px;
+    display: grid;
+    grid-template-columns: 460px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 980px) {
+    .workspace { grid-template-columns: 1fr; justify-items: center; }
+    .spec-col { width: 100%; }
+  }
+
+  /* =====================================================
+     PHONE FRAME (1:1 CSS px = 1 dp, reference 412 × 915 dp)
+     ===================================================== */
+  .phone-wrap {
+    position: sticky;
+    top: 84px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  @media (max-width: 980px) { .phone-wrap { position: static; } }
+
+  .state-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    max-width: 440px;
+  }
+  .state-bar button {
+    font-size: 11px;
+    padding: 5px 9px;
+  }
+
+  .phone {
+    position: relative;
+    width: 412px;
+    height: 915px;
+    background: var(--bg);
+    border-radius: 38px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.28), 0 0 0 10px #1e2426;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* Status bar (simulated Android edge-to-edge inset = 28dp) */
+  .status-bar {
+    height: 28px;
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--on-bg);
+    position: relative;
+    z-index: 5;
+  }
+
+  /* Main Vertical Scaffold (Column): topBars -> webContent -> returnButton -> bottomSpacer */
+  .scaffold {
+    position: relative;
+    width: 412px;
+    height: 887px; /* 915 - 28 status bar */
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+
+  /* TOP ZONE BARS (default: TAB_STRIP 48dp + ADDRESS_BAR 54dp = 102dp) */
+  .top-zone {
+    position: relative;
+    z-index: 10;
+    flex-shrink: 0;
+  }
+
+  /* TAB_STRIP: 48dp height, contentPadding 6dp horiz, gap 4dp, tab width 76..112dp, minHeight 40dp */
+  .tab-strip {
+    height: 48px;
+    background: var(--surface);
+    border-bottom: 0.5px solid rgba(184, 196, 196, 0.5);
+    padding: 0 6px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transition: opacity 200ms ease;
+    position: relative;
+  }
+  .phone[data-state="view_tab"] .tab-strip {
+    opacity: 0.35; /* MainActivity.kt line 856: dimmed to 35%, stays tappable */
+  }
+  .tab-chip {
+    min-width: 76px;
+    max-width: 112px;
+    height: 40px;
+    padding: 0 2px 0 8px;
+    border-radius: 10px;
+    border: 0.5px solid rgba(184,196,196,0.5);
+    background: var(--surface-elevated);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--on-surface-var);
+    flex-shrink: 0;
+  }
+  .tab-chip.active {
+    border: 1.5px solid var(--primary);
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    font-weight: 600;
+  }
+  .tab-chip.grouped {
+    border: 1px solid var(--outline);
+    background: var(--secondary-container);
+  }
+  .tab-chip .tab-title {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tab-chip .tab-x {
+    width: 24px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    opacity: 0.7;
+  }
+  .tab-new-btn {
+    width: 34px;
+    height: 40px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    color: var(--on-surface-var);
+    flex-shrink: 0;
+  }
+
+  /* ADDRESS_BAR: 54dp default height */
+  .address-bar {
+    height: 54px;
+    background: var(--surface);
+    border-bottom: 0.5px solid var(--outline-var);
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+  }
+  .url-pill {
+    flex: 1;
+    height: 40px;
+    border-radius: 999px;
+    background: var(--surface-elevated);
+    border: 1px solid var(--outline-var);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    font-size: 13px;
+    color: var(--on-bg);
+  }
+  .url-pill .lock { font-size: 12px; color: var(--primary); }
+  .url-pill .url-text { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .addr-icon {
+    width: 36px; height: 36px; border-radius: 999px;
+    display: grid; place-items: center;
+    font-size: 15px; color: var(--on-surface-var);
+  }
+
+  /* WEB CONTENT VIEWPORT (fills remaining height inside Column) */
+  .web-viewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background: var(--page-bg);
+    overflow: hidden;
+  }
+  .web-content {
+    position: absolute;
+    inset: 0;
+    padding: 16px;
+    background: var(--page-bg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: inset 180ms ease;
+  }
+  /* Level 3 insets (MainActivity.kt lines 1065-1071):
+     side = 8+3 = 11dp, top = 8+3+36 = 47dp, bottom = 8+3 = 11dp */
+  .phone[data-state="view_tab"] .web-content {
+    inset: 47px 11px 11px 11px;
+    background: #101418;
+    color: #fff;
+  }
+
+  /* Fake webpage skeleton inside GeckoView */
+  .mock-article-card {
+    background: var(--surface);
+    border: 1px solid var(--outline-var);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .skel-line { height: 10px; border-radius: 5px; background: var(--surface-high); }
+  .skel-banner { height: 160px; border-radius: 12px; background: linear-gradient(135deg, var(--primary-container), var(--surface-high)); display:grid; place-items:center; color: var(--on-primary-container); font-size: 12px; font-weight: 600; }
+
+  /* Fake YouTube video player inside Level 3 */
+  .yt-mock { display: none; flex-direction: column; gap: 10px; height: 100%; }
+  .phone[data-state="view_tab"] .yt-mock { display: flex; }
+  .phone[data-state="view_tab"] .normal-web-mock { display: none; }
+  .yt-video {
+    width: 100%;
+    height: 196px;
+    border-radius: 10px;
+    background: linear-gradient(145deg, #1b2838, #0d161f);
+    display: grid;
+    place-items: center;
+    color: #dce7ef;
+    font-size: 13px;
+    font-weight: 600;
+    position: relative;
+  }
+  .yt-progress { position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.2); }
+  .yt-progress::after { content: ""; display: block; width: 42%; height: 100%; background: #ff4e45; }
+  .yt-meta { font-size: 14px; font-weight: 700; color: #f2f5f7; }
+  .yt-sub { font-size: 11px; color: #9ab0bd; }
+  .yt-row { height: 52px; border-radius: 10px; background: rgba(255,255,255,0.06); display: flex; align-items: center; gap: 10px; padding: 8px; }
+  .yt-thumb { width: 64px; height: 36px; border-radius: 6px; background: rgba(255,255,255,0.14); flex-shrink: 0; }
+
+  /* =====================================================
+     LEVEL 3: MediaTabPopupFrameOverlay (z on top of WebContent)
+     margin 8dp, border 3dp primary, radius 24dp, header 36dp (+3dp border = 39dp bar)
+     ===================================================== */
+  .popup-frame-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .phone[data-state="view_tab"] .popup-frame-overlay { display: block; }
+  .popup-frame-mask {
+    position: absolute;
+    inset: 0;
+    border-radius: 0;
+    box-shadow: inset 0 0 0 8px var(--bg);
+  }
+  .popup-frame-border {
+    position: absolute;
+    inset: 8px;
+    border-radius: 24px;
+    border: 3px solid var(--primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent),
+                0 0 0 7px color-mix(in srgb, var(--primary) 12%, transparent);
+    pointer-events: none;
+  }
+  .popup-frame-header {
+    position: absolute;
+    top: 8px; left: 8px; right: 8px;
+    height: 39px; /* 36dp + 3dp border */
+    border-radius: 24px 24px 0 0;
+    background: var(--primary);
+    color: var(--on-primary);
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    pointer-events: auto;
+  }
+  .popup-frame-header .title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .popup-frame-header .swipe-hint { font-size: 11px; opacity: 0.92; display: flex; align-items: center; gap: 2px; }
+
+  /* LEVEL 3: MediaTabReturnButton (between popup frame and bottom navbar!)
+     height 52dp, padding horiz 16dp, top 2dp, bottom 8dp => 62dp slot */
+  .return-btn-slot {
+    display: none;
+    flex-shrink: 0;
+    padding: 2px 16px 8px 16px;
+    background: var(--bg);
+    z-index: 25;
+  }
+  .phone[data-state="view_tab"] .return-btn-slot { display: block; }
+  .return-btn {
+    height: 52px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--on-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.18), 0 0 0 2px color-mix(in srgb, var(--primary) 26%, transparent);
+  }
+  .eq-bars { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+  .eq-bars span { width: 3px; background: currentColor; border-radius: 2px; }
+  .eq-bars span:nth-child(1) { height: 7px; }
+  .eq-bars span:nth-child(2) { height: 14px; }
+  .eq-bars span:nth-child(3) { height: 10px; }
+
+  /* Spacer matching overlay navbar so WebView stops above the floating bar!
+     buttonBarHeightDp (72dp) + bottom padding (12dp) = 84dp + 16dp gesture nav inset = 100dp */
+  .bottom-zone-spacer {
+    height: 100px; /* 72dp bar + 12dp bottom gap + 16dp simulated system gesture bar */
+    flex-shrink: 0;
+    background: transparent;
+  }
+
+  /* =====================================================
+     BOTTOM OVERLAY BOX (floated OVER scaffold, never resizes GeckoView)
+     Order in MainActivity.kt:
+       1) BrowserBottomBar (with optional FloatingMediaDeckSection inside same Surface)
+       2) FloatingMediaCircleAndCapsuleOverlay (drawn AFTER bar so ALWAYS on top!)
+       3) Android system gesture bar (16dp simulated nav inset)
+     ===================================================== */
+  .bottom-overlay-box {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    padding-bottom: 16px; /* simulated gesture navigation bar inset */
+    z-index: 40;
+    pointer-events: none;
+  }
+  .nav-bar-outer {
+    padding: 0 8px 12px 8px;
+    pointer-events: auto;
+  }
+  .nav-bar-surface {
+    width: 100%;
+    border-radius: 28px;
+    background: var(--surface-high);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* LEVEL 2A: FloatingMediaDeckSection (240dp inside Surface above 72dp button row) */
+  .media-deck {
+    display: none;
+    height: 240px;
+    background: var(--primary);
+    color: var(--on-primary);
+    border-radius: 28px 28px 0 0;
+    padding: 8px 14px;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+  }
+  .phone[data-state="deck"] .media-deck { display: flex; }
+
+  .grab-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .grab-handle { width: 36px; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--on-primary) 42%, transparent); }
+  .swipe-hint-text { font-size: 10px; opacity: 0.82; }
+
+  .deck-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .source-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border-radius: 999px;
+    background: color-mix(in srgb, var(--on-primary) 16%, transparent);
+    font-size: 11px; font-weight: 600;
+  }
+  .deck-hdr-actions { display: flex; gap: 4px; font-size: 16px; }
+  .deck-hdr-actions span { width: 32px; height: 32px; display: grid; place-items: center; }
+
+  .deck-body { display: flex; align-items: center; gap: 12px; }
+  .deck-art {
+    width: 48px; height: 48px; border-radius: 999px;
+    background: color-mix(in srgb, var(--on-primary) 20%, transparent);
+    border: 3px solid color-mix(in srgb, var(--on-primary) 85%, transparent);
+    display: grid; place-items: center; font-size: 20px; flex-shrink: 0;
+  }
+  .deck-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .deck-sub { font-size: 11px; opacity: 0.85; }
+
+  .deck-seek { display: flex; align-items: center; gap: 6px; font-size: 11px; opacity: 0.88; }
+  .deck-seek .wave { flex: 1; height: 26px; display: flex; align-items: center; gap: 3px; }
+  .deck-seek .wave i { flex: 1; border-radius: 2px; background: color-mix(in srgb, var(--on-primary) 32%, transparent); }
+  .deck-seek .wave i.on { background: var(--on-primary); }
+
+  .deck-controls { display: flex; align-items: center; justify-content: space-between; }
+  .deck-controls .ctrl { width: 44px; height: 44px; display: grid; place-items: center; font-size: 20px; }
+  .deck-controls .play {
+    width: 44px; height: 44px; border-radius: 999px;
+    background: var(--on-primary); color: var(--primary);
+    display: grid; place-items: center; font-size: 22px; font-weight: 700;
+  }
+
+  /* LEVEL 2B: SoundSourceListPanel (276dp inside Surface above 72dp button row) */
+  .sources-panel {
+    display: none;
+    height: 276px;
+    background: var(--primary);
+    color: var(--on-primary);
+    border-radius: 28px 28px 0 0;
+    padding: 8px 12px;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .phone[data-state="sources"] .sources-panel { display: flex; }
+  .sources-hdr { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+  .source-row {
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--on-primary) 14%, transparent);
+    padding: 8px 6px 8px 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .source-row .badge { font-size: 10px; padding: 2px 6px; border-radius: 999px; background: color-mix(in srgb, var(--on-primary) 22%, transparent); font-weight: 600; }
+
+  /* BUTTON ROW: height 72dp (CURRENT_BUTTON_BAR_DEFAULT_HEIGHT_DP), horiz pad 8dp, 6 default buttons */
+  .button-row {
+    height: 72px;
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    position: relative;
+  }
+  .nav-btn {
+    flex: 1;
+    height: 56px; /* pillHeight = 72 - 16 = 56dp */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 10px;
+    color: var(--on-bg);
+    position: relative;
+  }
+  .nav-btn.selected {
+    flex: 0 0 100px; /* computeNavPillWidthDp clamps 92..104dp */
+    background: var(--primary);
+    color: var(--on-primary);
+    border-radius: 999px;
+  }
+  .nav-btn .ico { font-size: 19px; line-height: 1; }
+  .media-hidden-dot {
+    display: none;
+    position: absolute;
+    top: 8px; right: 16px;
+    width: 8px; height: 8px;
+    border-radius: 999px;
+    background: var(--primary);
+    box-shadow: 0 0 0 2px var(--surface-high);
+  }
+  .phone[data-state="hidden"] .media-hidden-dot { display: block; }
+
+  /* LEVEL 1A: FloatingMediaCircle (58dp disc + 5dp ring = 68dp total)
+     circleBottomOffsetDp = (72+12) + 3 - 68/2 = 53dp above gesture inset
+     center X aligned with MEDIA_PLAYER slot (5th of 6 buttons) */
+  .floating-circle {
+    display: none;
+    position: absolute;
+    /* 16dp gesture bar + 53dp = 69dp from phone bottom; slot 5 center ≈ 307dp */
+    bottom: 69px;
+    left: 273px; /* 307 - 34 = 273dp */
+    width: 68px;
+    height: 68px;
+    border-radius: 999px;
+    background: var(--primary);
+    box-shadow: 0 8px 22px rgba(0,0,0,0.28);
+    place-items: center;
+    z-index: 50;
+    pointer-events: auto;
+  }
+  .phone[data-state="circle"] .floating-circle { display: grid; }
+  .floating-circle-inner {
+    width: 58px; height: 58px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #21343a, #102026);
+    border: 3px solid var(--on-primary);
+    display: grid; place-items: center;
+    color: var(--on-primary);
+    font-size: 22px;
+  }
+
+  /* LEVEL 1B: FloatingMediaCapsule (64dp tall, 11dp above bar top edge = 95dp above gesture bar) */
+  .floating-capsule {
+    display: none;
+    position: absolute;
+    left: 8px; right: 8px;
+    bottom: 111px; /* 16dp gesture + 72dp bar + 12dp gap + 11dp capsule gap */
+    height: 64px;
+    border-radius: 28px;
+    background: var(--primary);
+    color: var(--on-primary);
+    padding: 0 4px 0 12px;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.25);
+    z-index: 50;
+    pointer-events: auto;
+  }
+  .phone[data-state="capsule"] .floating-capsule { display: flex; }
+  .cap-art { width: 38px; height: 38px; border-radius: 999px; background: color-mix(in srgb, var(--on-primary) 22%, transparent); display: grid; place-items: center; flex-shrink: 0; }
+  .cap-meta { flex: 1; min-width: 0; }
+  .cap-meta .t { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cap-meta .s { font-size: 10px; opacity: 0.85; }
+  .cap-btn { width: 34px; height: 48px; display: grid; place-items: center; font-size: 18px; }
+  .cap-progress { position: absolute; bottom: 0; left: 24px; right: 24px; height: 2.5px; background: color-mix(in srgb, var(--on-primary) 30%, transparent); border-radius: 999px; overflow: hidden; }
+  .cap-progress::after { content: ""; display: block; width: 42%; height: 100%; background: var(--on-primary); }
+
+  /* Simulated Android gesture bar */
+  .gesture-bar {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 16px;
+    display: grid;
+    place-items: center;
+    z-index: 60;
+    pointer-events: none;
+  }
+  .gesture-bar::after {
+    content: "";
+    width: 108px; height: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--on-bg) 35%, transparent);
+  }
+
+  /* =====================================================
+     X-RAY / DIMENSION CALLOUT OVERLAY
+     ===================================================== */
+  .xray-tag {
+    display: none;
+    position: absolute;
+    z-index: 80;
+    background: var(--measure-bg);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+    pointer-events: none;
+    letter-spacing: 0.1px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+  }
+  .xray-tag.alt { background: var(--measure-alt); }
+  .phone.xray .xray-tag { display: block; }
+  .phone.xray .tab-strip,
+  .phone.xray .address-bar,
+  .phone.xray .nav-bar-surface,
+  .phone.xray .media-deck,
+  .phone.xray .sources-panel,
+  .phone.xray .floating-capsule,
+  .phone.xray .floating-circle,
+  .phone.xray .return-btn,
+  .phone.xray .popup-frame-header {
+    outline: 1.5px dashed rgba(217, 45, 32, 0.85);
+    outline-offset: -1px;
+  }
+
+  /* =====================================================
+     RIGHT COLUMN: AI-READABLE SPEC TABLES & TREE
+     ===================================================== */
+  .spec-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--outline-var);
+    border-radius: 16px;
+    padding: 16px 18px;
+  }
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card p.note {
+    margin: 0 0 10px;
+    font-size: 12px;
+    color: var(--on-surface-var);
+  }
+
+  pre.tree {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface-elevated);
+    border: 1px solid var(--outline-var);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.55;
+    overflow-x: auto;
+    color: var(--on-bg);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  th, td {
+    text-align: left;
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--outline-var);
+    vertical-align: top;
+  }
+  th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: var(--on-surface-var);
+    background: var(--surface-elevated);
+  }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    background: var(--surface-elevated);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+  .swatch {
+    display: inline-block;
+    width: 11px; height: 11px;
+    border-radius: 3px;
+    border: 1px solid rgba(0,0,0,0.2);
+    vertical-align: middle;
+    margin-right: 4px;
+  }
+  .pill-lvl {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+  .copy-feedback {
+    font-size: 11px;
+    color: var(--primary);
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <h1>TrueSeekr GeckoBrowser — UI Blueprint (412×915 dp)</h1>
+    <p>1 CSS px = 1 Android dp · Exact dimensions, hierarchy, z-order &amp; tokens read from Kotlin source for AI redesign</p>
+  </div>
+  <div class="controls">
+    <button class="chip toggle-xray active" id="btnXray" onclick="toggleXray()">X-Ray Bounds (dp)</button>
+    <button class="chip active" data-t="light" onclick="setTheme('light')">Light</button>
+    <button class="chip" data-t="dark" onclick="setTheme('dark')">Dark</button>
+    <button class="chip" data-t="amoled" onclick="setTheme('amoled')">AMOLED</button>
+    <button class="chip" onclick="copyJson()">Copy AI Spec (JSON)</button>
+    <button class="chip" onclick="copyPrompt()">Copy Redesign Prompt</button>
+    <span class="copy-feedback" id="copyFeedback"></span>
+  </div>
+</header>
+
+<main class="workspace">
+  <!-- LEFT: INTERACTIVE 1:1 PHONE MOCKUP -->
+  <section class="phone-wrap">
+    <div class="state-bar" id="stateBar">
+      <button class="chip" data-s="normal" onclick="setState('normal')">Normal</button>
+      <button class="chip" data-s="hidden" onclick="setState('hidden')">L0 Hidden</button>
+      <button class="chip" data-s="circle" onclick="setState('circle')">L1A Disc</button>
+      <button class="chip" data-s="capsule" onclick="setState('capsule')">L1B Capsule</button>
+      <button class="chip active" data-s="deck" onclick="setState('deck')">L2A Player</button>
+      <button class="chip" data-s="sources" onclick="setState('sources')">L2B Sources</button>
+      <button class="chip" data-s="view_tab" onclick="setState('view_tab')">L3 Popup Tab</button>
+    </div>
+
+    <div class="phone xray" id="phone" data-state="deck">
+      <div class="status-bar">
+        <span>10:54</span>
+        <span>5G · 92%</span>
+        <span class="xray-tag alt" style="right:6px; top:3px;">statusBar ~28dp</span>
+      </div>
+
+      <div class="scaffold">
+        <!-- TOP ZONE BARS -->
+        <div class="top-zone">
+          <div class="tab-strip">
+            <div class="tab-chip active">
+              <span>🌐</span>
+              <span class="tab-title">TrueSeekr</span>
+              <span class="tab-x">×</span>
+            </div>
+            <div class="tab-chip grouped">
+              <span>📖</span>
+              <span class="tab-title">Manga Ch.42</span>
+              <span class="tab-x">×</span>
+            </div>
+            <div class="tab-chip">
+              <span>📰</span>
+              <span class="tab-title">News</span>
+              <span class="tab-x">×</span>
+            </div>
+            <div class="tab-new-btn">+</div>
+            <span class="xray-tag" style="left:6px; top:2px;">TAB_STRIP h=48dp · tab w=76..112dp, h≥40dp</span>
+            <span class="xray-tag alt" style="right:6px; bottom:2px;">z:10 · α=35% in L3</span>
+          </div>
+
+          <div class="address-bar">
+            <div class="url-pill">
+              <span class="lock">🔒</span>
+              <span class="url-text">example.org/article</span>
+              <span>↻</span>
+            </div>
+            <div class="addr-icon">🛡️</div>
+            <span class="xray-tag" style="left:8px; top:2px;">ADDRESS_BAR h=54dp (default)</span>
+            <span class="xray-tag alt" style="right:8px; bottom:2px;">stays fixed in L3</span>
+          </div>
+        </div>
+
+        <!-- WEB CONTENT VIEWPORT -->
+        <div class="web-viewport">
+          <div class="web-content">
+            <div class="normal-web-mock" style="display:flex; flex-direction:column; gap:12px;">
+              <div class="skel-banner">WebContentViewport (GeckoView SurfaceView)</div>
+              <div class="mock-article-card">
+                <div class="skel-line" style="width:72%;"></div>
+                <div class="skel-line" style="width:94%;"></div>
+                <div class="skel-line" style="width:86%;"></div>
+              </div>
+              <div class="mock-article-card">
+                <div class="skel-line" style="width:55%;"></div>
+                <div class="skel-line" style="width:98%;"></div>
+                <div class="skel-line" style="width:80%;"></div>
+              </div>
+            </div>
+
+            <div class="yt-mock">
+              <div class="yt-video">
+                ▶ Playing inside Hidden Media Tab (no reload)
+                <div class="yt-progress"></div>
+              </div>
+              <div class="yt-meta">Lo-fi Hip Hop Radio · Midnight Coding</div>
+              <div class="yt-sub">music.youtube.com · 1.2M views · web scrolls freely (never triggers swipe-down)</div>
+              <div class="yt-row"><div class="yt-thumb"></div><div><div class="yt-meta" style="font-size:12px;">Next Track A</div><div class="yt-sub">Artist 1 · 3:42</div></div></div>
+              <div class="yt-row"><div class="yt-thumb"></div><div><div class="yt-meta" style="font-size:12px;">Next Track B</div><div class="yt-sub">Artist 2 · 4:10</div></div></div>
+            </div>
+          </div>
+
+          <!-- LEVEL 3 OVERLAY FRAME -->
+          <div class="popup-frame-overlay">
+            <div class="popup-frame-mask"></div>
+            <div class="popup-frame-border"></div>
+            <div class="popup-frame-header">
+              <span>🎵</span>
+              <span class="title">เปิดผ่าน Media Player · music.youtube.com</span>
+              <span class="swipe-hint">ปัดลง ⌄</span>
+            </div>
+            <span class="xray-tag" style="left:16px; top:50px;">L3 Frame: m=8dp border=3dp r=24dp header=36dp(+3)</span>
+            <span class="xray-tag alt" style="left:16px; top:70px;">WebView inset: T=47dp L/R=11dp B=11dp</span>
+            <span class="xray-tag" style="right:14px; top:14px;">drag ONLY on header</span>
+          </div>
+
+          <span class="xray-tag alt" style="right:8px; top:8px;" id="webViewportTag">GeckoView never resized by L0–L2 overlays</span>
+        </div>
+
+        <!-- LEVEL 3: MediaTabReturnButton (between frame and navbar) -->
+        <div class="return-btn-slot">
+          <div class="return-btn">
+            <div class="eq-bars"><span></span><span></span><span></span></div>
+            <span>กลับโหมด Media</span>
+            <span>⌄</span>
+          </div>
+          <span class="xray-tag" style="left:16px; bottom:52px;">ReturnBtn h=52dp · pad H=16 T=2 B=8 (62dp slot) · tap/swipe↓ → L2</span>
+        </div>
+
+        <!-- Spacer so WebView ends cleanly above the floated bottom bar -->
+        <div class="bottom-zone-spacer"></div>
+      </div>
+
+      <!-- OVERLAY BOX (BOTTOM): 1) Bar+Deck Surface, 2) Disc/Capsule on top -->
+      <div class="bottom-overlay-box">
+        <div class="nav-bar-outer">
+          <div class="nav-bar-surface">
+            <!-- LEVEL 2A: FloatingMediaDeckSection (240dp) -->
+            <div class="media-deck">
+              <div class="grab-wrap">
+                <div class="grab-handle"></div>
+                <div class="swipe-hint-text">ปัดขึ้น = เปิดหน้าเว็บ · ปัดลง = เก็บเป็นแผ่นเพลง</div>
+              </div>
+              <div class="deck-header">
+                <div class="source-chip">🎵 music.youtube.com ▾</div>
+                <div class="deck-hdr-actions"><span>⤢</span><span>×</span></div>
+              </div>
+              <div class="deck-body">
+                <div class="deck-art">♪</div>
+                <div style="min-width:0; flex:1;">
+                  <div class="deck-title">Lo-fi Hip Hop Radio</div>
+                  <div class="deck-sub">กำลังเล่น · Hidden Media Tab</div>
+                </div>
+              </div>
+              <div class="deck-seek">
+                <span>1:24</span>
+                <div class="wave">
+                  <i class="on" style="height:8px"></i><i class="on" style="height:16px"></i><i class="on" style="height:12px"></i>
+                  <i class="on" style="height:22px"></i><i class="on" style="height:14px"></i><i class="on" style="height:19px"></i>
+                  <i style="height:11px"></i><i style="height:17px"></i><i style="height:24px"></i><i style="height:9px"></i>
+                  <i style="height:15px"></i><i style="height:12px"></i><i style="height:6px"></i>
+                </div>
+                <span>3:42</span>
+              </div>
+              <div class="deck-controls">
+                <div class="ctrl">🔍</div>
+                <div class="ctrl">↗</div>
+                <div class="ctrl">⏮</div>
+                <div class="play">⏸</div>
+                <div class="ctrl">⏭</div>
+                <div class="ctrl">⌄</div>
+              </div>
+              <span class="xray-tag" style="left:8px; top:38px;">L2A DECK h=240dp · topRadius=28dp · inside bar Surface</span>
+              <span class="xray-tag alt" style="right:8px; top:38px;">swipe↑→L3 · swipe↓→L1</span>
+            </div>
+
+            <!-- LEVEL 2B: SoundSourceListPanel (276dp) -->
+            <div class="sources-panel">
+              <div class="grab-wrap"><div class="grab-handle"></div></div>
+              <div class="sources-hdr">← แหล่งเสียง (2)</div>
+              <div class="source-row">
+                <div>
+                  <div style="font-size:12px; font-weight:700;">Lo-fi Hip Hop Radio</div>
+                  <div style="font-size:10px; opacity:0.8;">music.youtube.com <span class="badge">ใน Media</span></div>
+                </div>
+                <div style="display:flex; gap:10px; font-size:16px;"><span>🔊</span><span>⏹</span></div>
+              </div>
+              <div class="source-row">
+                <div>
+                  <div style="font-size:12px; font-weight:700;">Live Stream News</div>
+                  <div style="font-size:10px; opacity:0.8;">example.org <span class="badge">แท็บบน</span></div>
+                </div>
+                <div style="display:flex; gap:10px; font-size:16px;"><span>🔇</span><span>⏹</span></div>
+              </div>
+              <span class="xray-tag" style="left:8px; bottom:8px;">L2B SOURCES h=276dp · swipe↓ header → L2A</span>
+            </div>
+
+            <!-- DEFAULT BOTTOM BUTTON BAR (72dp, 6 buttons) -->
+            <div class="button-row">
+              <div class="nav-btn"><span class="ico">←</span><span>Back</span></div>
+              <div class="nav-btn"><span class="ico">→</span><span>Fwd</span></div>
+              <div class="nav-btn selected"><span class="ico">⌂</span><span>Home</span></div>
+              <div class="nav-btn"><span class="ico">☐</span><span>Tabs (3)</span></div>
+              <div class="nav-btn">
+                <span class="ico">🎵</span>
+                <span>Media</span>
+                <span class="media-hidden-dot"></span>
+              </div>
+              <div class="nav-btn"><span class="ico">☰</span><span>Menu</span></div>
+              <span class="xray-tag" style="left:8px; top:2px;">BUTTON_BAR h=72dp · r=28dp · gap=8dp L/R, 12dp B</span>
+              <span class="xray-tag alt" style="right:8px; top:2px;">pill w=92..104dp, h=56dp</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- LEVEL 1A: FloatingMediaCircle (rendered AFTER bar => always ABOVE navbar!) -->
+        <div class="floating-circle">
+          <div class="floating-circle-inner">♪</div>
+          <span class="xray-tag" style="left:-140px; top:-16px;">L1A Disc 58dp (+5dp ring = 68dp)</span>
+          <span class="xray-tag alt" style="left:-140px; top:2px;">center = +3dp above bar top · z:50</span>
+        </div>
+
+        <!-- LEVEL 1B: FloatingMediaCapsule (64dp tall, 11dp above bar top) -->
+        <div class="floating-capsule">
+          <div class="cap-art">♪</div>
+          <div class="cap-meta">
+            <div class="t">Lo-fi Hip Hop Radio</div>
+            <div class="s">music.youtube.com · swipe↑ L2 · swipe↓ L0</div>
+          </div>
+          <div class="cap-btn">⏮</div>
+          <div class="cap-btn">⏸</div>
+          <div class="cap-btn">⏭</div>
+          <div class="cap-btn">⌄</div>
+          <div class="cap-progress"></div>
+          <span class="xray-tag" style="left:8px; top:-18px;">L1B Capsule h=64dp · r=28dp · gap=+11dp above bar top · z:50</span>
+        </div>
+
+        <span class="xray-tag alt" style="left:8px; bottom:2px;">navBar inset (gesture bar) ~16dp</span>
+      </div>
+
+      <div class="gesture-bar"></div>
+    </div>
+  </section>
+
+  <!-- RIGHT: AI-READABLE SPECIFICATION -->
+  <section class="spec-col">
+    <div class="card">
+      <h2>1. View Hierarchy &amp; Z-Order Stack (อะไรอยู่ใต้ / อยู่เหนืออะไร)</h2>
+      <p class="note">Reference width: <code>412 dp</code>, height: <code>915 dp</code>. Key architectural rule: GeckoView (<code>SurfaceView</code>) is NEVER scaled/clipped or resized when L0–L2 overlays animate.</p>
+<pre class="tree">Root Box (fillMaxSize, edge-to-edge)
+├─ [Layer 1 · Scaffold Column] (underneath bottom overlay)
+│  ├─ statusBar inset (~28dp)
+│  ├─ Top Zone Bars (z:10, dimmed to alpha=0.35 in Level 3, still tappable)
+│  │  ├─ TAB_STRIP          h=48dp  (default) · chip w=76..112dp, h≥40dp, pad=6dp, gap=4dp
+│  │  └─ ADDRESS_BAR        h=54dp  (default) · stays fixed & full alpha in Level 3
+│  ├─ WebContentViewport Box (Modifier.weight(1f), fills remaining height)
+│  │  ├─ GeckoView WebContent
+│  │  │   └─ Level 3 ONLY padding: start/end=11dp, top=47dp, bottom=11dp
+│  │  └─ MediaTabPopupFrameOverlay (z:20, ONLY Level 3, drawn OVER WebContent)
+│  │      ├─ Outer mask (8dp fill with background color to avoid black corners)
+│  │      ├─ Primary soft glow (3px/7px/12px strokes in 8dp margin)
+│  │      ├─ Border (3dp solid primary, cornerRadius=24dp)
+│  │      └─ Header Row (top inside frame, h=39dp = 36+3dp, bg=primary, swipe↓ ONLY here)
+│  ├─ MediaTabReturnButton (z:25, ONLY Level 3, STRICTLY BETWEEN frame & navbar)
+│  │  └─ Pill h=52dp · margin H=16dp, T=2dp, B=8dp (total slot 62dp) · bg=primary
+│  └─ Bottom Spacer (h = BUTTON_BAR 72dp + bottom margin 12dp + gesture inset ~16dp)
+│
+└─ [Layer 2 · Bottom Overlay Box] (Alignment.BottomCenter, windowInsetsPadding)
+   ├─ 1) BrowserBottomBar Surface (z:40, margin H=8dp, B=12dp, shape=RoundedCornerShape(28dp))
+   │     ├─ FloatingMediaDeckSection (ONLY Level 2A, h=240dp, bg=primary, topRadius=28dp)
+   │     │   └─ OR SoundSourceListPanel (ONLY Level 2B, h=276dp, bg=primary)
+   │     └─ Button Row (h=72dp, horiz pad=8dp, 6 default items: Back/Fwd/Home/Tabs/Media/Menu)
+   │         └─ Active pill width=92..104dp, h=56dp (pillHeight = barHeight - 16dp)
+   └─ 2) FloatingMediaCircleAndCapsuleOverlay (z:50, rendered AFTER bar so ALWAYS on top!)
+         ├─ L1A Disc: 58dp inner + 5dp ring (=68dp box), CENTER sits +3dp above bar top edge
+         └─ L1B Capsule: h=64dp, r=28dp, H-margin=8dp, bottom gap=+11dp above bar top edge</pre>
+    </div>
+
+    <div class="card">
+      <h2>2. Component Dimensions &amp; Specs (Exact dp from Kotlin)</h2>
+      <table>
+        <thead>
+          <tr><th>Component</th><th>Parent / Anchor</th><th>Exact Size (dp)</th><th>Shape / Spacing</th><th>Source</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>TAB_STRIP</code></td>
+            <td>Top Zone (above AddressBar)</td>
+            <td>h = <code>48dp</code><br>tab w = <code>76..112dp</code>, h ≥ <code>40dp</code></td>
+            <td>pad H=<code>6dp</code>, gap=<code>4dp</code>, divider <code>0.5dp</code>, L3 alpha=<code>0.35</code></td>
+            <td><code>BrowserBarLayoutConfig.kt</code><br><code>TabStripBar.kt</code></td>
+          </tr>
+          <tr>
+            <td><code>ADDRESS_BAR</code></td>
+            <td>Top Zone (below TabStrip)</td>
+            <td>h = <code>54dp</code> (default)</td>
+            <td>Stays visible &amp; opaque in Level 3</td>
+            <td><code>BrowserBarLayoutConfig.kt</code></td>
+          </tr>
+          <tr>
+            <td><code>BUTTON_BAR</code></td>
+            <td>Bottom Overlay (floated)</td>
+            <td>h = <code>72dp</code> (migrated from 52)<br>active pill w = <code>92..104dp</code>, h = <code>56dp</code></td>
+            <td><code>r=28dp</code>, outer margin L/R=<code>8dp</code> B=<code>12dp</code>, inner pad H=<code>8dp</code>, bg=<code>surfaceContainerHigh</code></td>
+            <td><code>BrowserBars.kt</code><br><code>BrowserBarLayoutConfig.kt</code></td>
+          </tr>
+          <tr>
+            <td><code>FloatingMediaCircle</code><br><span class="pill-lvl">L1A</span></td>
+            <td>After bar (z:50), aligned to <code>MEDIA_PLAYER</code> slot center X</td>
+            <td>inner = <code>58dp</code>, ring = <code>5dp</code><br>outer box = <code>68×68dp</code></td>
+            <td>center Y = <code>barTop + 3dp</code><br>(offset = <code>barH+3-34</code>)</td>
+            <td><code>FloatingMediaPlayer.kt:300-405</code></td>
+          </tr>
+          <tr>
+            <td><code>FloatingMediaCapsule</code><br><span class="pill-lvl">L1B</span></td>
+            <td>After bar (z:50), full width</td>
+            <td>h = <code>64dp</code>, w = <code>fill - 16dp</code></td>
+            <td><code>r=28dp</code>, gap = <code>+11dp</code> above bar top, progress <code>2.5dp</code></td>
+            <td><code>FloatingMediaPlayer.kt:303-364</code></td>
+          </tr>
+          <tr>
+            <td><code>FloatingMediaDeckSection</code><br><span class="pill-lvl">L2A</span></td>
+            <td>Inside bar Surface, ABOVE 72dp row</td>
+            <td>h = <code>240dp</code><br>art = <code>48dp</code>, play = <code>44dp</code>, wave h = <code>26dp</code></td>
+            <td>top radius <code>28dp</code>, pad H=<code>14dp</code> V=<code>8dp</code>, grab handle <code>36×4dp</code></td>
+            <td><code>FloatingMediaPlayer.kt:297, 920+</code></td>
+          </tr>
+          <tr>
+            <td><code>SoundSourceListPanel</code><br><span class="pill-lvl">L2B</span></td>
+            <td>Replaces Deck inside same Surface</td>
+            <td>h = <code>276dp</code></td>
+            <td>pad H=<code>12dp</code> V=<code>8dp</code>, row radius <code>14dp</code></td>
+            <td><code>FloatingMediaPlayer.kt:298, 1455+</code></td>
+          </tr>
+          <tr>
+            <td><code>MediaTabPopupFrameOverlay</code><br><span class="pill-lvl">L3</span></td>
+            <td>Over WebContentViewport (z:20)</td>
+            <td>margin = <code>8dp</code>, border = <code>3dp</code><br>header h = <code>36dp</code> (+3 border = 39dp)</td>
+            <td><code>r=24dp</code>, WebView inset T=<code>47dp</code> L/R/B=<code>11dp</code>, glow 3/7/12dp</td>
+            <td><code>MediaTabPlayerOverlay.kt:592-860</code></td>
+          </tr>
+          <tr>
+            <td><code>MediaTabReturnButton</code><br><span class="pill-lvl">L3</span></td>
+            <td>Between frame &amp; bottom bar (z:25)</td>
+            <td>h = <code>52dp</code> (slot = <code>62dp</code>)</td>
+            <td><code>CircleShape</code>, pad H=<code>16dp</code> T=<code>2dp</code> B=<code>8dp</code>, pulse ring <code>2dp</code></td>
+            <td><code>MediaTabPlayerOverlay.kt:600, 930+</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>3. Unified Swipe Levels (0–3) &amp; Gesture Rules</h2>
+      <p class="note">Threshold: <code>36dp</code> · Fling velocity: <code>950 px/s</code> · One gesture moves exactly 1 level · Drag never fires tap/long-press · Reduced motion: fade only, no drag-follow/spring · TalkBack actions: <code>"ขยาย"</code> / <code>"ย่อ"</code>.</p>
+      <table>
+        <thead>
+          <tr><th>Level</th><th>State</th><th>Visible Surface</th><th>Swipe UP</th><th>Swipe DOWN</th><th>Back / Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="pill-lvl">0</span></td><td><code>HIDDEN</code></td><td>Navbar dot on Media slot</td><td>→ L1 (on Media btn)</td><td>nothing</td><td>Music keeps playing</td></tr>
+          <tr><td><span class="pill-lvl">1</span></td><td><code>CIRCLE</code> / <code>CAPSULE</code></td><td>58dp disc OR 64dp capsule</td><td>→ L2 (Deck)</td><td>→ L0 (Hidden)</td><td>Tap disc → capsule; prev/next always on for dedicated tab</td></tr>
+          <tr><td><span class="pill-lvl">2</span></td><td><code>DECK</code> / <code>SOURCES</code></td><td>240dp player OR 276dp sources</td><td>→ L3 (if media tab)</td><td>→ L1 (Capsule)</td><td>Seek bar &amp; buttons keep own gestures; Sources header swipe↓ → L2A</td></tr>
+          <tr><td><span class="pill-lvl">3</span></td><td><code>VIEW_TAB</code></td><td>Popup frame + Return pill</td><td>nothing</td><td>→ L2 (Deck)</td><td><strong>Swipe↓ ONLY on header &amp; return btn — NEVER on web content</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>4. Color Tokens (Sea Glass default · <code>Color.kt</code>)</h2>
+      <table>
+        <thead>
+          <tr><th>Token</th><th>Light</th><th>Dark</th><th>AMOLED</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>background</code></td><td><span class="swatch" style="background:#F5F7F7"></span><code>#F5F7F7</code></td><td><span class="swatch" style="background:#0E1213"></span><code>#0E1213</code></td><td><span class="swatch" style="background:#000000"></span><code>#000000</code></td></tr>
+          <tr><td><code>surface</code></td><td><span class="swatch" style="background:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="swatch" style="background:#151B1C"></span><code>#151B1C</code></td><td><span class="swatch" style="background:#0B0E0F"></span><code>#0B0E0F</code></td></tr>
+          <tr><td><code>surfaceContainerHigh</code></td><td><span class="swatch" style="background:#E1E7E7"></span><code>#E1E7E7</code></td><td><span class="swatch" style="background:#242E30"></span><code>#242E30</code></td><td><span class="swatch" style="background:#1A2022"></span><code>#1A2022</code></td></tr>
+          <tr><td><code>primary</code></td><td><span class="swatch" style="background:#1F6F66"></span><code>#1F6F66</code></td><td><span class="swatch" style="background:#82C1B4"></span><code>#82C1B4</code></td><td><span class="swatch" style="background:#82C1B4"></span><code>#82C1B4</code></td></tr>
+          <tr><td><code>onPrimary</code></td><td><span class="swatch" style="background:#FFFFFF"></span><code>#FFFFFF</code></td><td><span class="swatch" style="background:#082420"></span><code>#082420</code></td><td><span class="swatch" style="background:#082420"></span><code>#082420</code></td></tr>
+          <tr><td><code>primaryContainer</code></td><td><span class="swatch" style="background:#CFEAE5"></span><code>#CFEAE5</code></td><td><span class="swatch" style="background:#183935"></span><code>#183935</code></td><td><span class="swatch" style="background:#183935"></span><code>#183935</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Machine-readable blueprint JSON for other AIs -->
+<script type="application/json" id="ui-blueprint-json">
+{
+  "app": "TrueSeekr GeckoBrowser",
+  "referenceViewportDp": { "width": 412, "height": 915, "statusBarInsetDp": 28, "gestureNavInsetDp": 16 },
+  "hardConstraints": [
+    "Keep GeckoView (SurfaceView) never scaled, rotated, or clipped during overlay animations",
+    "Level 3 swipe-down ONLY on popup frame header and MediaTabReturnButton — NEVER over web content",
+    "Keep 48dp minimum touch targets on all interactive controls",
+    "Disc/Capsule (L1), Deck/Sources (L2), and Popup Media Tab (L3) are mutually exclusive",
+    "Default bottom bar button order: back, forward, home, tabs, media_player, menu",
+    "FloatingMediaCircleAndCapsuleOverlay MUST be rendered AFTER BrowserBottomBar so circle/capsule sit above bar top edge"
+  ],
+  "components": [
+    { "id": "tab_strip", "parent": "top_zone", "zOrder": 10, "heightDp": 48, "tabWidthDp": [76, 112], "tabMinHeightDp": 40, "horizontalPaddingDp": 6, "gapDp": 4, "alphaInLevel3": 0.35 },
+    { "id": "address_bar", "parent": "top_zone", "zOrder": 10, "heightDp": 54, "staysOpaqueInLevel3": true },
+    { "id": "web_content_viewport", "parent": "scaffold_column", "zOrder": 1, "size": "weight(1f)", "level3InsetDp": { "start": 11, "end": 11, "top": 47, "bottom": 11 } },
+    { "id": "media_tab_popup_frame", "parent": "web_content_viewport", "zOrder": 20, "level": 3, "marginDp": 8, "borderDp": 3, "cornerRadiusDp": 24, "headerHeightDp": 36, "headerVisualHeightDp": 39, "headerText": "เปิดผ่าน Media Player · <host>", "headerHint": "ปัดลง" },
+    { "id": "media_tab_return_button", "parent": "scaffold_column_between_frame_and_bar", "zOrder": 25, "level": 3, "heightDp": 52, "paddingDp": { "horizontal": 16, "top": 2, "bottom": 8 }, "totalSlotHeightDp": 62, "label": "กลับโหมด Media" },
+    { "id": "button_bar", "parent": "bottom_overlay_box", "zOrder": 40, "heightDp": 72, "outerMarginDp": { "horizontal": 8, "bottom": 12 }, "cornerRadiusDp": 28, "innerHorizontalPaddingDp": 8, "activePillWidthDp": [92, 104], "activePillHeightDp": 56, "defaultItems": ["back", "forward", "home", "tabs", "media_player", "menu"] },
+    { "id": "floating_media_deck", "parent": "button_bar_surface_above_row", "zOrder": 40, "level": 2, "heightDp": 240, "topCornerRadiusDp": 28, "paddingDp": { "horizontal": 14, "vertical": 8 }, "grabHandleDp": { "width": 36, "height": 4 }, "hint": "ปัดขึ้น = เปิดหน้าเว็บ · ปัดลง = เก็บเป็นแผ่นเพลง", "artworkDp": 48, "playButtonDp": 44, "waveformHeightDp": 26 },
+    { "id": "sound_source_list", "parent": "button_bar_surface_above_row", "zOrder": 40, "level": 2, "heightDp": 276, "paddingDp": { "horizontal": 12, "vertical": 8 }, "rowCornerRadiusDp": 14 },
+    { "id": "floating_media_circle", "parent": "bottom_overlay_box_after_bar", "zOrder": 50, "level": 1, "innerDiameterDp": 58, "ringWidthDp": 5, "totalBoxDp": 68, "centerAboveBarTopDp": 3, "horizontalAnchor": "media_player_slot_center_x" },
+    { "id": "floating_media_capsule", "parent": "bottom_overlay_box_after_bar", "zOrder": 50, "level": 1, "heightDp": 64, "cornerRadiusDp": 28, "horizontalMarginDp": 8, "gapAboveBarTopDp": 11, "progressThicknessDp": 2.5 }
+  ],
+  "gestures": { "swipeThresholdDp": 36, "flingVelocityPxPerSec": 950, "talkBackActions": { "expand": "ขยาย", "collapse": "ย่อ" }, "reducedMotion": "No drag-following or spring; short fade only" },
+  "colorTokens": {
+    "light": { "background": "#F5F7F7", "surface": "#FFFFFF", "surfaceContainerHigh": "#E1E7E7", "primary": "#1F6F66", "onPrimary": "#FFFFFF", "primaryContainer": "#CFEAE5" },
+    "dark": { "background": "#0E1213", "surface": "#151B1C", "surfaceContainerHigh": "#242E30", "primary": "#82C1B4", "onPrimary": "#082420", "primaryContainer": "#183935" },
+    "amoled": { "background": "#000000", "surface": "#0B0E0F", "surfaceContainerHigh": "#1A2022", "primary": "#82C1B4", "onPrimary": "#082420", "primaryContainer": "#183935" }
+  }
+}
+</script>
+
+<script>
+  const phone = document.getElementById('phone');
+  const feedback = document.getElementById('copyFeedback');
+
+  function setState(state) {
+    phone.dataset.state = state;
+    document.querySelectorAll('#stateBar .chip').forEach(b => {
+      b.classList.toggle('active', b.dataset.s === state);
+    });
+    const tag = document.getElementById('webViewportTag');
+    tag.textContent = state === 'view_tab'
+      ? 'WebView inset T=47 L/R=11 B=11 (inside popup)'
+      : 'GeckoView never resized by L0–L2 overlays';
+  }
+
+  function setTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('[data-t]').forEach(b => {
+      b.classList.toggle('active', b.dataset.t === theme);
+    });
+  }
+
+  function toggleXray() {
+    const active = phone.classList.toggle('xray');
+    document.getElementById('btnXray').classList.toggle('active', active);
+  }
+
+  function showCopied(msg) {
+    feedback.textContent = msg;
+    setTimeout(() => { feedback.textContent = ''; }, 2000);
+  }
+
+  function copyJson() {
+    const txt = document.getElementById('ui-blueprint-json').textContent.trim();
+    navigator.clipboard.writeText(txt).then(() => showCopied('Copied JSON spec!'));
+  }
+
+  function copyPrompt() {
+    const json = document.getElementById('ui-blueprint-json').textContent.trim();
+    const prompt = [
+      'Redesign the UI of TrueSeekr GeckoBrowser (Android Jetpack Compose, Material 3, reference 412x915dp).',
+      'Preserve the exact hierarchy, z-order, GeckoView SurfaceView stability, 48dp touch targets, and 0-3 swipe level rules.',
+      'Return a self-contained HTML mockup (1px = 1dp) showing Normal, L0 Hidden, L1 Disc/Capsule, L2 Deck/Sources, and L3 Popup Media Tab.',
+      'Current exact UI blueprint JSON:',
+      json
+    ].join('\n\n');
+    navigator.clipboard.writeText(prompt).then(() => showCopied('Copied redesign prompt!'));
+  }
+</script>
+</body>
+</html>

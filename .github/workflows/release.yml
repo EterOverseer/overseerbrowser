@@ -1,0 +1,225 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: "Automatic SemVer bump type (uses Git tags, rollover >99)"
+        required: true
+        type: choice
+        default: "patch"
+        options:
+          - patch
+          - minor
+          - major
+      tag_name:
+        description: "Optional manual tag override (e.g. v1.2.0). Leave empty for auto bump."
+        required: false
+        type: string
+        default: ""
+      release_suffix:
+        description: "Optional text appended to the displayed release version. Do not type the underscore."
+        required: false
+        type: string
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fetch all Git tags
+        run: git fetch --tags --force
+
+      - name: Resolve release version from Git tags
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_BUMP_TYPE: ${{ github.event.inputs.bump_type }}
+          INPUT_TAG_NAME: ${{ github.event.inputs.tag_name }}
+          INPUT_RELEASE_SUFFIX: ${{ github.event.inputs.release_suffix }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            CALC_OUT=$(node .github/scripts/calc-version.mjs --baseline 1.1.0 --override-tag "$REF_NAME")
+          elif [ -n "$INPUT_TAG_NAME" ]; then
+            CALC_OUT=$(node .github/scripts/calc-version.mjs --baseline 1.1.0 --override-tag "$INPUT_TAG_NAME")
+          else
+            BUMP="${INPUT_BUMP_TYPE:-patch}"
+            CALC_OUT=$(node .github/scripts/calc-version.mjs --baseline 1.1.0 --bump "$BUMP")
+          fi
+          BASE_VERSION_NAME=$(printf '%s\n' "$CALC_OUT" | sed -n 's/^version_name=//p' | head -n1)
+          SUFFIX_OUT=$(BASE_VERSION_NAME="$BASE_VERSION_NAME" EVENT_NAME="$EVENT_NAME" node -e '
+            const base = process.env.BASE_VERSION_NAME || "";
+            const isPush = process.env.EVENT_NAME === "push";
+            const raw = isPush ? "" : (process.env.INPUT_RELEASE_SUFFIX ?? "");
+            const normalized = raw.trim().replace(/\s+/g, "-");
+            if (normalized.length > 0 && !/^[A-Za-z0-9.-]+$/.test(normalized)) {
+              console.error(`ERROR: Invalid release_suffix "${raw}". Only letters, numbers, periods, hyphens, and spaces are allowed (do not type the underscore).`);
+              process.exit(1);
+            }
+            const display = normalized.length > 0 ? `${base}_${normalized}` : base;
+            console.log(`release_suffix=${normalized}`);
+            console.log(`display_version=${display}`);
+          ')
+          echo "$CALC_OUT"
+          echo "$SUFFIX_OUT"
+          echo "$CALC_OUT" >> "$GITHUB_OUTPUT"
+          echo "$SUFFIX_OUT" >> "$GITHUB_OUTPUT"
+          echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate release signing secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+        run: |
+          MISSING=""
+          [ -z "$RELEASE_KEYSTORE_BASE64" ] && MISSING="$MISSING RELEASE_KEYSTORE_BASE64"
+          [ -z "$RELEASE_STORE_PASSWORD" ] && MISSING="$MISSING RELEASE_STORE_PASSWORD"
+          [ -z "$RELEASE_KEY_PASSWORD" ] && MISSING="$MISSING RELEASE_KEY_PASSWORD"
+          [ -z "$RELEASE_KEY_ALIAS" ] && MISSING="$MISSING RELEASE_KEY_ALIAS"
+          if [ -n "$MISSING" ]; then
+            echo "ERROR: Missing required release signing secret(s):$MISSING"
+            echo "Configure them in GitHub Settings -> Secrets and variables -> Actions. See docs/RELEASE_SIGNING.md."
+            exit 1
+          fi
+          if [ "$RELEASE_KEY_ALIAS" != "upload" ]; then
+            echo "ERROR: app/build.gradle.kts expects keyAlias 'upload' (got '$RELEASE_KEY_ALIAS'). Update signingConfigs or re-create key with alias 'upload'."
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Cache Robolectric SDK artifacts
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-sdk-v2-${{ runner.os }}-14-robolectric-10818077-i7-16-robolectric-13921718-i7-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties', '.github/scripts/prefetch-robolectric-sdks.sh') }}
+
+      - name: Prefetch and verify Robolectric SDK artifacts (34, 36)
+        run: bash .github/scripts/prefetch-robolectric-sdks.sh
+
+      - name: Ensure debug keystore exists for unit tests
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug --no-daemon
+
+      - name: Upload Android Lint reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: lint-reports
+          path: app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+
+      - name: Decode release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed Release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.meta.outputs.display_version }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+        run: |
+          echo "Building VERSION_NAME=$VERSION_NAME VERSION_CODE=$VERSION_CODE (tag=${{ steps.meta.outputs.tag }})"
+          VERSION_NAME="$VERSION_NAME" VERSION_CODE="$VERSION_CODE" ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Package APK & SHA-256 checksums
+        env:
+          DISPLAY_VERSION: ${{ steps.meta.outputs.display_version }}
+        run: |
+          mkdir -p dist
+          OUT_APK="dist/Overseer-Browser-${DISPLAY_VERSION}.apk"
+          SUMS_FILE="dist/SHA256SUMS-${DISPLAY_VERSION}.txt"
+          cp app/build/outputs/apk/release/app-release.apk "$OUT_APK"
+          (cd dist && sha256sum "$(basename "$OUT_APK")" > "$(basename "$SUMS_FILE")")
+          cat "$SUMS_FILE"
+
+      - name: Clean up decoded keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Upload Release artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: Overseer-Browser-${{ steps.meta.outputs.display_version }}
+          path: dist/*
+
+      - name: Create and push Git tag (source of truth)
+        if: ${{ github.event_name != 'push' && steps.meta.outputs.tag_existed != 'true' }}
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/$TAG_NAME" >/dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG_NAME" -m "Release $TAG_NAME (versionCode $VERSION_CODE)"
+            git push origin "refs/tags/$TAG_NAME"
+          fi
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ steps.meta.outputs.sha }}
+          name: "Overseer Browser ${{ steps.meta.outputs.display_version }}"
+          body: |
+            Overseer Browser release `${{ steps.meta.outputs.display_version }}`
+            Tag: `${{ steps.meta.outputs.tag }}`
+            Base version: `${{ steps.meta.outputs.version_name }}` (`versionCode ${{ steps.meta.outputs.version_code }}`)
+            Display version: `${{ steps.meta.outputs.display_version }}`
+            Commit: `${{ steps.meta.outputs.sha }}`
+            Application ID: `com.eteroverseer.trueseekr.gecko`
+            Engine: Mozilla GeckoView `162.0.20261218144139`
+          files: |
+            dist/*

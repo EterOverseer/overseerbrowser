@@ -1,0 +1,2081 @@
+package com.example.data.backup
+
+import com.example.browser.BarHeightRegistry
+import com.example.browser.TabGroupManager
+import com.example.browser.TabWorkspaceState
+import com.example.browser.UrlUtils
+import com.example.data.db.BookmarkEntity
+import com.example.data.db.BookmarkFolderEntity
+import com.example.data.db.CustomBlockRuleEntity
+import com.example.data.db.HistoryEntity
+import com.example.data.db.MangaTagEntity
+import com.example.data.db.ReadingProgressEntity
+import com.example.data.db.SeriesPresetEntity
+import com.example.data.db.SiteSettingEntity
+import com.example.data.db.TabEntity
+import com.example.data.db.TabGroupEntity
+import com.example.data.prefs.BrowserSettingsState
+import com.example.manga.DefaultDirectoryKind
+import com.example.manga.LibraryDirectoryConfig
+import com.example.manga.LibraryDirectoryEntry
+import com.example.manga.LibraryDirectoryManager
+
+enum class ImportMode {
+    MERGE,
+    REPLACE,
+}
+
+data class BackupBookmarkFolderRecord(
+    val id: String,
+    val name: String,
+    val parentFolderId: String? = null,
+    val orderIndex: Int = 0,
+    val isSystem: Boolean = false,
+    val createdAt: Long = 0L,
+)
+
+data class BackupBookmarkRecord(
+    val title: String,
+    val url: String,
+    val createdAt: Long = 0L,
+    val folderId: String = BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+)
+
+data class BackupHistoryRecord(
+    val title: String,
+    val url: String,
+    val visitedAt: Long = 0L,
+)
+
+data class BackupTabGroupRecord(
+    val id: Long,
+    val title: String,
+    val isExpanded: Boolean = true,
+    val position: Int = 0,
+    val createdAt: Long = 0L,
+)
+
+data class BackupTabRecord(
+    val id: Long,
+    val url: String,
+    val title: String,
+    val isDesktopMode: Boolean = false,
+    val position: Int = 0,
+    val lastAccessedAt: Long = 0L,
+    val groupId: Long? = null,
+)
+
+data class BackupSiteSettingRecord(
+    val host: String,
+    val adBlockEnabled: Boolean,
+    val updatedAt: Long = 0L,
+)
+
+data class BackupCustomBlockRuleRecord(
+    val siteHost: String,
+    val pattern: String,
+    val isHostRule: Boolean,
+    val createdAt: Long = 0L,
+)
+
+data class BackupSeriesPresetRecord(
+    val seriesName: String,
+    val tags: String = "",
+    val genre: String = "",
+    val seriesGroup: String = "",
+    val languageIso: String = "th",
+    val rightToLeft: Boolean = true,
+    val writer: String = "",
+    val updatedAt: Long = 0L,
+)
+
+data class BackupMangaTagRecord(
+    val tag: String,
+    val lastUsedAt: Long = 0L,
+)
+
+data class BackupReadingProgressRecord(
+    val chapterKey: String,
+    val lastPageIndex: Int = 0,
+    val totalPages: Int = 0,
+    val updatedAt: Long = 0L,
+)
+
+data class BackupDirectoryRecord(
+    val id: String,
+    val displayName: String,
+    val treeUri: String,
+    val isDefault: Boolean = false,
+    val defaultKindId: String? = null,
+    val providerAuthority: String = "",
+    val pathHint: String = "",
+    val orderIndex: Int = 0,
+    val isLocked: Boolean = false,
+) {
+    fun toEntry(): LibraryDirectoryEntry {
+        val kind = DefaultDirectoryKind.fromId(defaultKindId)
+        val normalizedName = LibraryDirectoryConfig.normalizedDefaultName(kind, displayName)
+        val effectiveLocked = isLocked || isDefault || kind != null
+        return LibraryDirectoryEntry(
+            id = id,
+            displayName = normalizedName,
+            treeUri = treeUri,
+            isDefault = isDefault,
+            defaultKind = kind,
+            providerAuthority = providerAuthority.ifBlank {
+                LibraryDirectoryConfig.extractAuthorityFromUri(treeUri)
+            },
+            pathHint = pathHint.ifBlank {
+                LibraryDirectoryConfig.extractPathHintFromUri(treeUri)
+            },
+            isLocked = effectiveLocked,
+        )
+    }
+
+    companion object {
+        fun fromEntry(entry: LibraryDirectoryEntry, index: Int): BackupDirectoryRecord =
+            BackupDirectoryRecord(
+                id = entry.id,
+                displayName = entry.displayName,
+                treeUri = entry.treeUri,
+                isDefault = entry.isDefault,
+                defaultKindId = entry.defaultKind?.id,
+                providerAuthority = entry.providerAuthority.ifBlank {
+                    LibraryDirectoryConfig.extractAuthorityFromUri(entry.treeUri)
+                },
+                pathHint = entry.pathHint.ifBlank {
+                    LibraryDirectoryConfig.extractPathHintFromUri(entry.treeUri)
+                },
+                orderIndex = index,
+                isLocked = entry.effectiveLocked,
+            )
+    }
+}
+
+data class BackupAdFilterRecord(
+    val name: String,
+    val url: String,
+    val isEnabled: Boolean = true,
+)
+
+data class BackupExtensionRecord(
+    val id: String,
+    val name: String,
+    val version: String = "",
+    val source: String = "UNKNOWN",
+    val enabled: Boolean = true,
+)
+
+data class BackupDownloadRecord(
+    val fileName: String,
+    val url: String,
+    val mimeType: String = "",
+    val createdAt: Long = 0L,
+)
+
+data class BackupProcessJobRecord(
+    val jobId: String,
+    val jobType: String,
+    val displayName: String,
+    val description: String = "",
+    val sourceLocation: String = "",
+    val destinationLocation: String = "",
+    val createdAtUtcMs: Long = 0L,
+    val startedAtUtcMs: Long = 0L,
+    val updatedAtUtcMs: Long = 0L,
+    val completedAtUtcMs: Long = 0L,
+    val status: String,
+    val currentStage: String = "",
+    val completedItems: Int = 0,
+    val totalItems: Int = 0,
+    val failedItems: Int = 0,
+    val skippedItems: Int = 0,
+    val warningItems: Int = 0,
+    val errorMessage: String = "",
+)
+
+data class BackupProcessLogRecord(
+    val jobId: String = "",
+    val timestampUtcMs: Long = 0L,
+    val operationType: String = "",
+    val category: String = "",
+    val severity: String = "INFO",
+    val sourceRef: String = "",
+    val destinationRef: String = "",
+    val fileName: String = "",
+    val description: String = "",
+    val result: String = "",
+    val technicalDetails: String = "",
+)
+
+data class BackupSettingsRecord(
+    val homepageUrl: String? = null,
+    val searchEngineId: String? = null,
+    val globalAdBlockEnabled: Boolean? = null,
+    val popupBlockerEnabled: Boolean? = null,
+    val darkThemeEnabled: Boolean? = null,
+    val mangaLibraryUri: String? = null,
+    val converterOutputUri: String? = null,
+    val excluderMangaUri: String? = null,
+    val initialSetupCompleted: Boolean? = null,
+    val deleteAfterConvertedEnabled: Boolean? = null,
+    val refixDeleteSucceededSources: Boolean? = null,
+    val libraryDirectoriesConfigEncoded: String? = null,
+    val selectedLibraryDirectoryId: String? = null,
+    val menuStyleId: String? = null,
+    val menuVisibleCount: Int? = null,
+    val menuAnimationEnabled: Boolean? = null,
+    val menuAnimationSpeedId: String? = null,
+    val customLayoutConfigEncoded: String? = null,
+    val barDesignConfigEncoded: String? = null,
+    val libraryGridView: Boolean? = null,
+    val confirmBeforeExitingGroup: Boolean? = null,
+    val processCenterEnabled: Boolean? = null,
+    val processCenterShowCapsuleWhenIdle: Boolean? = null,
+    val processCenterGlassStyle: Boolean? = null,
+    val processCenterCompactRows: Boolean? = null,
+    val processCenterAutoCollapseOnComplete: Boolean? = null,
+    val processCenterShowCompletedInCapsule: Boolean? = null,
+    val processCenterAnimationsEnabled: Boolean? = null,
+    val processCenterLogRetentionDays: Int? = null,
+    val smartNavHapticsEnabled: Boolean? = null,
+    val smartNavShowHoldIndicator: Boolean? = null,
+    val activeNavProfileId: String? = null,
+    val navProfilesConfigEncoded: String? = null,
+    val processWidgetDisplayModeId: String? = null,
+    val enhancerConfigJson: String? = null,
+    val enhancerModelsMetadataJson: String? = null,
+    val schedulerPolicyJson: String? = null,
+    val schedulerNotificationsEnabled: Boolean? = null,
+    val schedulerIncludeHistoryInBackup: Boolean? = null,
+    val adBlockProtectionMode: String? = null,
+    val filterUpdateFrequency: String? = null,
+    val adBlockCosmeticFiltering: Boolean? = null,
+    val adBlockTrackingProtection: Boolean? = null,
+    val adBlockRedirectBlocking: Boolean? = null,
+    val adBlockExternalAppBlocking: Boolean? = null,
+    val mediaAutoDetectEnabled: Boolean? = null,
+    val mediaBackgroundPlaybackEnabled: Boolean? = null,
+    val mediaMiniControlsEnabled: Boolean? = null,
+    val refixScanLimitsEncoded: String? = null,
+    val duplicateAutoSelectConfigEncoded: String? = null,
+    val extraValues: Map<String, Any?> = emptyMap(),
+) {
+    companion object {
+        fun fromSettings(state: BrowserSettingsState): BackupSettingsRecord {
+            val dynamicBarHeights = BarHeightRegistry.specs.associate { spec ->
+                spec.backupKey to state.barHeightFor(spec.block)
+            }
+            return BackupSettingsRecord(
+                homepageUrl = state.homepageUrl,
+                searchEngineId = state.searchEngine.id,
+                globalAdBlockEnabled = state.globalAdBlockEnabled,
+                popupBlockerEnabled = state.popupBlockerEnabled,
+                darkThemeEnabled = state.darkThemeEnabled,
+                mangaLibraryUri = state.mangaLibraryUri,
+                converterOutputUri = state.converterOutputUri,
+                excluderMangaUri = state.excluderMangaUri,
+                initialSetupCompleted = state.initialSetupCompleted,
+                deleteAfterConvertedEnabled = state.deleteAfterConvertedEnabled,
+                refixDeleteSucceededSources = state.refixDeleteSucceededSources,
+                libraryDirectoriesConfigEncoded = state.libraryDirectoriesConfig.encode(),
+                selectedLibraryDirectoryId = state.selectedLibraryDirectoryId,
+                menuStyleId = state.menuStyle.id,
+                menuVisibleCount = state.menuVisibleCount,
+                menuAnimationEnabled = state.menuAnimationEnabled,
+                menuAnimationSpeedId = state.menuAnimationSpeed.id,
+                customLayoutConfigEncoded = state.customLayoutConfig.encode(),
+                barDesignConfigEncoded = state.barDesignConfig.encode(),
+                libraryGridView = state.libraryGridView,
+                confirmBeforeExitingGroup = state.confirmBeforeExitingGroup,
+                processCenterEnabled = state.processCenterEnabled,
+                processCenterShowCapsuleWhenIdle = state.processCenterShowCapsuleWhenIdle,
+                processCenterGlassStyle = state.processCenterGlassStyle,
+                processCenterCompactRows = state.processCenterCompactRows,
+                processCenterAutoCollapseOnComplete = state.processCenterAutoCollapseOnComplete,
+                processCenterShowCompletedInCapsule = state.processCenterShowCompletedInCapsule,
+                processCenterAnimationsEnabled = state.processCenterAnimationsEnabled,
+                processCenterLogRetentionDays = state.processCenterLogRetentionDays,
+                smartNavHapticsEnabled = state.smartNavHapticsEnabled,
+                smartNavShowHoldIndicator = state.smartNavShowHoldIndicator,
+                activeNavProfileId = state.activeNavProfileId.id,
+                navProfilesConfigEncoded = state.navProfilesConfig.encode(),
+                processWidgetDisplayModeId = state.processWidgetDisplayMode.id,
+                enhancerConfigJson = state.enhancerConfigJson,
+                enhancerModelsMetadataJson = state.enhancerModelsMetadataJson,
+                schedulerPolicyJson = state.schedulerPolicyJson,
+                schedulerNotificationsEnabled = state.schedulerNotificationsEnabled,
+                schedulerIncludeHistoryInBackup = state.schedulerIncludeHistoryInBackup,
+                adBlockProtectionMode = state.adBlockProtectionMode,
+                filterUpdateFrequency = state.filterUpdateFrequency,
+                adBlockCosmeticFiltering = state.adBlockCosmeticFiltering,
+                adBlockTrackingProtection = state.adBlockTrackingProtection,
+                adBlockRedirectBlocking = state.adBlockRedirectBlocking,
+                adBlockExternalAppBlocking = state.adBlockExternalAppBlocking,
+                mediaAutoDetectEnabled = state.mediaAutoDetectEnabled,
+                mediaBackgroundPlaybackEnabled = state.mediaBackgroundPlaybackEnabled,
+                mediaMiniControlsEnabled = state.mediaMiniControlsEnabled,
+                refixScanLimitsEncoded = state.refixScanLimitsEncoded,
+                duplicateAutoSelectConfigEncoded = state.duplicateAutoSelectConfigEncoded,
+                extraValues = dynamicBarHeights +
+                    BackupSettingsRegistry.scheduleExtraValues(state) +
+                    mapOf("notificationAnimationStyle" to state.notificationAnimationStyle),
+            )
+        }
+    }
+
+    fun applyOnto(base: BrowserSettingsState): BrowserSettingsState =
+        BackupSettingsRegistry.applyOnto(this, base)
+}
+
+data class BrowserBackupSnapshot(
+    val format: String = CURRENT_FORMAT,
+    val version: Int = CURRENT_VERSION,
+    val exportedAtMs: Long = 0L,
+    val appVersionName: String = "",
+    val appVersionCode: Int = 0,
+    val activeTabId: Long? = null,
+    val incognitoActiveTabId: Long? = null,
+    val isLocked: Boolean = false,
+    val settings: BackupSettingsRecord? = null,
+    val bookmarkFolders: List<BackupBookmarkFolderRecord> = emptyList(),
+    val bookmarks: List<BackupBookmarkRecord> = emptyList(),
+    val history: List<BackupHistoryRecord> = emptyList(),
+    val incognitoHistory: List<BackupHistoryRecord> = emptyList(),
+    val tabGroups: List<BackupTabGroupRecord> = emptyList(),
+    val tabs: List<BackupTabRecord> = emptyList(),
+    val incognitoTabGroups: List<BackupTabGroupRecord> = emptyList(),
+    val incognitoTabs: List<BackupTabRecord> = emptyList(),
+    val siteSettings: List<BackupSiteSettingRecord> = emptyList(),
+    val customBlockRules: List<BackupCustomBlockRuleRecord> = emptyList(),
+    val seriesPresets: List<BackupSeriesPresetRecord> = emptyList(),
+    val mangaTags: List<BackupMangaTagRecord> = emptyList(),
+    val readingProgress: List<BackupReadingProgressRecord> = emptyList(),
+    val directories: List<BackupDirectoryRecord> = emptyList(),
+    val adFilterLists: List<BackupAdFilterRecord> = emptyList(),
+    val extensions: List<BackupExtensionRecord> = emptyList(),
+    val downloads: List<BackupDownloadRecord> = emptyList(),
+    val processJobs: List<BackupProcessJobRecord> = emptyList(),
+    val processActivityLogs: List<BackupProcessLogRecord> = emptyList(),
+    val compatibilityWarnings: List<String> = emptyList(),
+    val profileId: String = "",
+    val profileName: String = "",
+    val includedCategories: Set<String> = emptySet(),
+) {
+    fun countsSummary(): BackupCountsSummary {
+        val settingsItemCount = BackupSettingsRegistry.countPresentSettings(settings)
+        return BackupCountsSummary(
+            bookmarkFoldersCount = bookmarkFolders.size,
+            bookmarksCount = bookmarks.size,
+            historyCount = history.size + incognitoHistory.size,
+            incognitoHistoryCount = incognitoHistory.size,
+            tabGroupsCount = tabGroups.size + incognitoTabGroups.size,
+            tabsCount = tabs.size + incognitoTabs.size,
+            incognitoTabGroupsCount = incognitoTabGroups.size,
+            incognitoTabsCount = incognitoTabs.size,
+            siteSettingsCount = siteSettings.size,
+            customBlockRulesCount = customBlockRules.size,
+            seriesPresetsCount = seriesPresets.size,
+            mangaTagsCount = mangaTags.size,
+            readingProgressCount = readingProgress.size,
+            directoriesCount = directories.size,
+            adFilterListsCount = adFilterLists.size,
+            extensionsCount = extensions.size,
+            downloadsCount = downloads.size,
+            processJobsCount = processJobs.size,
+            processLogsCount = processActivityLogs.size,
+            settingsCount = settingsItemCount,
+            hasSettings = settings != null,
+        )
+    }
+
+    companion object {
+        const val CURRENT_FORMAT = "trueseekr_browser_backup"
+        const val LEGACY_FORMAT = "trueseekr_backup"
+        const val ZIP_MANIFEST_FORMAT = "trueseekr_manga_browser_backup"
+        const val CURRENT_VERSION = 10
+    }
+}
+
+data class BackupCountsSummary(
+    val bookmarksCount: Int,
+    val bookmarkFoldersCount: Int = 0,
+    val historyCount: Int = 0,
+    val incognitoHistoryCount: Int = 0,
+    val tabGroupsCount: Int,
+    val tabsCount: Int,
+    val incognitoTabGroupsCount: Int = 0,
+    val incognitoTabsCount: Int = 0,
+    val siteSettingsCount: Int,
+    val customBlockRulesCount: Int,
+    val seriesPresetsCount: Int,
+    val mangaTagsCount: Int,
+    val readingProgressCount: Int,
+    val directoriesCount: Int = 0,
+    val adFilterListsCount: Int = 0,
+    val extensionsCount: Int = 0,
+    val downloadsCount: Int = 0,
+    val processJobsCount: Int = 0,
+    val processLogsCount: Int = 0,
+    val settingsCount: Int = 0,
+    val hasSettings: Boolean,
+) {
+    val totalRecords: Int
+        get() = bookmarkFoldersCount +
+            bookmarksCount +
+            historyCount +
+            incognitoHistoryCount +
+            tabGroupsCount +
+            tabsCount +
+            incognitoTabGroupsCount +
+            incognitoTabsCount +
+            siteSettingsCount +
+            customBlockRulesCount +
+            seriesPresetsCount +
+            mangaTagsCount +
+            readingProgressCount +
+            directoriesCount +
+            adFilterListsCount +
+            extensionsCount +
+            downloadsCount +
+            processJobsCount +
+            processLogsCount +
+            settingsCount
+}
+
+sealed interface BackupParseResult {
+    data class Success(val snapshot: BrowserBackupSnapshot) : BackupParseResult
+    data class Invalid(val reason: BackupInvalidReason) : BackupParseResult
+}
+
+enum class BackupInvalidReason {
+    EMPTY_OR_MALFORMED_JSON,
+    UNRECOGNIZED_STRUCTURE,
+    UNSUPPORTED_VERSION,
+    CHECKSUM_MISMATCH,
+    CORRUPT_ARCHIVE,
+}
+
+data class BackupApplyReport(
+    val importedBookmarks: Int,
+    val importedBookmarkFolders: Int = 0,
+    val importedHistory: Int = 0,
+    val importedTabs: Int,
+    val importedTabGroups: Int,
+    val importedSeriesPresets: Int,
+    val importedTags: Int,
+    val importedReadingProgress: Int,
+    val importedSiteRules: Int,
+    val importedDirectories: Int = 0,
+    val importedAdFilters: Int = 0,
+    val importedDownloads: Int = 0,
+    val importedProcessJobs: Int = 0,
+    val importedProcessLogs: Int = 0,
+    val extensionsToReinstall: List<BackupExtensionRecord> = emptyList(),
+    val directoriesNeedingReconnection: Int = 0,
+    val settingsApplied: Boolean,
+)
+
+/**
+ * Pure-Kotlin JSON serializer, validator, recursive-descent parser, and merge helper
+ * for TrueSeekr Browser user data backup & restore.
+ */
+object BrowserDataBackupCodec {
+
+    private val FINISHED_PROCESS_STATUS_IDS = setOf(
+        "COMPLETED",
+        "COMPLETED_WITH_WARNINGS",
+        "FAILED",
+        "CANCELLED",
+    )
+
+    private val recognizedFormats = setOf(
+        BrowserBackupSnapshot.CURRENT_FORMAT,
+        BrowserBackupSnapshot.LEGACY_FORMAT,
+        BrowserBackupSnapshot.ZIP_MANIFEST_FORMAT,
+    )
+
+    private val recognizedSectionKeys = setOf(
+        "settings",
+        "bookmarkFolders",
+        "bookmarks",
+        "history",
+        "incognitoHistory",
+        "tabGroups",
+        "tabs",
+        "incognitoTabGroups",
+        "incognitoTabs",
+        "siteSettings",
+        "customBlockRules",
+        "seriesPresets",
+        "mangaTags",
+        "readingProgress",
+        "directories",
+        "adFilterLists",
+        "extensions",
+        "downloads",
+        "processJobs",
+        "processActivityLogs",
+    )
+
+    fun encode(snapshot: BrowserBackupSnapshot): String {
+        val sb = StringBuilder(4096)
+        val writer = JsonWriter(sb)
+        writer.beginObject()
+        writer.keyString("format", snapshot.format.ifBlank { BrowserBackupSnapshot.CURRENT_FORMAT })
+        writer.keyInt("version", snapshot.version.coerceAtLeast(1))
+        writer.keyLong("exportedAtMs", snapshot.exportedAtMs)
+        if (snapshot.appVersionName.isNotBlank()) {
+            writer.keyString("appVersionName", snapshot.appVersionName)
+        }
+        if (snapshot.appVersionCode > 0) {
+            writer.keyInt("appVersionCode", snapshot.appVersionCode)
+        }
+        snapshot.activeTabId?.let { writer.keyLong("activeTabId", it) }
+        snapshot.incognitoActiveTabId?.let { writer.keyLong("incognitoActiveTabId", it) }
+
+        if (snapshot.settings != null) {
+            writer.key("settings")
+            writeSettings(writer, snapshot.settings)
+        }
+
+        writeAppDataArrays(writer, snapshot)
+        writeDirectoriesArray(writer, snapshot.directories)
+        writeAdFilterListsArray(writer, snapshot.adFilterLists)
+
+        writer.endObject()
+        return sb.toString()
+    }
+
+    internal fun writeAppDataArrays(writer: JsonWriter, snapshot: BrowserBackupSnapshot) {
+        writer.key("bookmarkFolders")
+        writer.beginArray()
+        snapshot.bookmarkFolders.forEach { f ->
+            writer.beginObject()
+            writer.keyString("id", f.id)
+            writer.keyString("name", f.name)
+            writer.keyNullableString("parentFolderId", f.parentFolderId)
+            writer.keyInt("orderIndex", f.orderIndex)
+            writer.keyBoolean("isSystem", f.isSystem)
+            writer.keyLong("createdAt", f.createdAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("bookmarks")
+        writer.beginArray()
+        snapshot.bookmarks.forEach { b ->
+            writer.beginObject()
+            writer.keyString("title", b.title)
+            writer.keyString("url", b.url)
+            writer.keyLong("createdAt", b.createdAt)
+            writer.keyString("folderId", b.folderId.ifBlank { BookmarkFolderEntity.SYSTEM_LOCAL_ID })
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("history")
+        writer.beginArray()
+        snapshot.history.forEach { h ->
+            writer.beginObject()
+            writer.keyString("title", h.title)
+            writer.keyString("url", h.url)
+            writer.keyLong("visitedAt", h.visitedAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("incognitoHistory")
+        writer.beginArray()
+        snapshot.incognitoHistory.forEach { h ->
+            writer.beginObject()
+            writer.keyString("title", h.title)
+            writer.keyString("url", h.url)
+            writer.keyLong("visitedAt", h.visitedAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("tabGroups")
+        writer.beginArray()
+        snapshot.tabGroups.forEach { g ->
+            writer.beginObject()
+            writer.keyLong("id", g.id)
+            writer.keyString("title", g.title)
+            writer.keyBoolean("isExpanded", g.isExpanded)
+            writer.keyInt("position", g.position)
+            writer.keyLong("createdAt", g.createdAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("tabs")
+        writer.beginArray()
+        snapshot.tabs.forEach { t ->
+            writer.beginObject()
+            writer.keyLong("id", t.id)
+            writer.keyString("url", t.url)
+            writer.keyString("title", t.title)
+            writer.keyBoolean("isDesktopMode", t.isDesktopMode)
+            writer.keyInt("position", t.position)
+            writer.keyLong("lastAccessedAt", t.lastAccessedAt)
+            writer.keyNullableLong("groupId", t.groupId)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("incognitoTabGroups")
+        writer.beginArray()
+        snapshot.incognitoTabGroups.forEach { g ->
+            writer.beginObject()
+            writer.keyLong("id", g.id)
+            writer.keyString("title", g.title)
+            writer.keyBoolean("isExpanded", g.isExpanded)
+            writer.keyInt("position", g.position)
+            writer.keyLong("createdAt", g.createdAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("incognitoTabs")
+        writer.beginArray()
+        snapshot.incognitoTabs.forEach { t ->
+            writer.beginObject()
+            writer.keyLong("id", t.id)
+            writer.keyString("url", t.url)
+            writer.keyString("title", t.title)
+            writer.keyBoolean("isDesktopMode", t.isDesktopMode)
+            writer.keyInt("position", t.position)
+            writer.keyLong("lastAccessedAt", t.lastAccessedAt)
+            writer.keyNullableLong("groupId", t.groupId)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("siteSettings")
+        writer.beginArray()
+        snapshot.siteSettings.forEach { s ->
+            writer.beginObject()
+            writer.keyString("host", s.host)
+            writer.keyBoolean("adBlockEnabled", s.adBlockEnabled)
+            writer.keyLong("updatedAt", s.updatedAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("customBlockRules")
+        writer.beginArray()
+        snapshot.customBlockRules.forEach { r ->
+            writer.beginObject()
+            writer.keyString("siteHost", r.siteHost)
+            writer.keyString("pattern", r.pattern)
+            writer.keyBoolean("isHostRule", r.isHostRule)
+            writer.keyLong("createdAt", r.createdAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("seriesPresets")
+        writer.beginArray()
+        snapshot.seriesPresets.forEach { p ->
+            writer.beginObject()
+            writer.keyString("seriesName", p.seriesName)
+            writer.keyString("tags", p.tags)
+            writer.keyString("genre", p.genre)
+            writer.keyString("seriesGroup", p.seriesGroup)
+            writer.keyString("languageIso", p.languageIso)
+            writer.keyBoolean("rightToLeft", p.rightToLeft)
+            writer.keyString("writer", p.writer)
+            writer.keyLong("updatedAt", p.updatedAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("mangaTags")
+        writer.beginArray()
+        snapshot.mangaTags.forEach { tag ->
+            writer.beginObject()
+            writer.keyString("tag", tag.tag)
+            writer.keyLong("lastUsedAt", tag.lastUsedAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("readingProgress")
+        writer.beginArray()
+        snapshot.readingProgress.forEach { rp ->
+            writer.beginObject()
+            writer.keyString("chapterKey", rp.chapterKey)
+            writer.keyInt("lastPageIndex", rp.lastPageIndex)
+            writer.keyInt("totalPages", rp.totalPages)
+            writer.keyLong("updatedAt", rp.updatedAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("extensions")
+        writer.beginArray()
+        snapshot.extensions.forEach { ext ->
+            writer.beginObject()
+            writer.keyString("id", ext.id)
+            writer.keyString("name", ext.name)
+            writer.keyString("version", ext.version)
+            writer.keyString("source", ext.source)
+            writer.keyBoolean("enabled", ext.enabled)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("downloads")
+        writer.beginArray()
+        snapshot.downloads.forEach { dl ->
+            writer.beginObject()
+            writer.keyString("fileName", dl.fileName)
+            writer.keyString("url", dl.url)
+            writer.keyString("mimeType", dl.mimeType)
+            writer.keyLong("createdAt", dl.createdAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("processJobs")
+        writer.beginArray()
+        snapshot.processJobs.filter { it.status in FINISHED_PROCESS_STATUS_IDS }.forEach { job ->
+            writer.beginObject()
+            writer.keyString("jobId", job.jobId)
+            writer.keyString("jobType", job.jobType)
+            writer.keyString("displayName", job.displayName)
+            writer.keyString("description", job.description)
+            writer.keyString("sourceLocation", job.sourceLocation)
+            writer.keyString("destinationLocation", job.destinationLocation)
+            writer.keyLong("createdAtUtcMs", job.createdAtUtcMs)
+            writer.keyLong("startedAtUtcMs", job.startedAtUtcMs)
+            writer.keyLong("updatedAtUtcMs", job.updatedAtUtcMs)
+            writer.keyLong("completedAtUtcMs", job.completedAtUtcMs)
+            writer.keyString("status", job.status)
+            writer.keyString("currentStage", job.currentStage)
+            writer.keyInt("completedItems", job.completedItems)
+            writer.keyInt("totalItems", job.totalItems)
+            writer.keyInt("failedItems", job.failedItems)
+            writer.keyInt("skippedItems", job.skippedItems)
+            writer.keyInt("warningItems", job.warningItems)
+            writer.keyString("errorMessage", job.errorMessage)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.key("processActivityLogs")
+        writer.beginArray()
+        snapshot.processActivityLogs.forEach { log ->
+            writer.beginObject()
+            writer.keyString("jobId", log.jobId)
+            writer.keyLong("timestampUtcMs", log.timestampUtcMs)
+            writer.keyString("operationType", log.operationType)
+            writer.keyString("category", log.category)
+            writer.keyString("severity", log.severity)
+            writer.keyString("sourceRef", log.sourceRef)
+            writer.keyString("destinationRef", log.destinationRef)
+            writer.keyString("fileName", log.fileName)
+            writer.keyString("description", log.description)
+            writer.keyString("result", log.result)
+            writer.keyString("technicalDetails", log.technicalDetails)
+            writer.endObject()
+        }
+        writer.endArray()
+    }
+
+    internal fun writeDirectoriesArray(writer: JsonWriter, directories: List<BackupDirectoryRecord>) {
+        writer.key("directories")
+        writer.beginArray()
+        directories.forEach { d ->
+            writer.beginObject()
+            writer.keyString("id", d.id)
+            writer.keyString("displayName", d.displayName)
+            writer.keyString("treeUri", d.treeUri)
+            writer.keyBoolean("isDefault", d.isDefault)
+            d.defaultKindId?.let { writer.keyString("defaultKindId", it) }
+            writer.keyString("providerAuthority", d.providerAuthority)
+            writer.keyString("pathHint", d.pathHint)
+            writer.keyInt("orderIndex", d.orderIndex)
+            writer.keyBoolean("isLocked", d.isLocked)
+            writer.endObject()
+        }
+        writer.endArray()
+    }
+
+    internal fun writeAdFilterListsArray(writer: JsonWriter, filterLists: List<BackupAdFilterRecord>) {
+        writer.key("adFilterLists")
+        writer.beginArray()
+        filterLists.forEach { f ->
+            writer.beginObject()
+            writer.keyString("name", f.name)
+            writer.keyString("url", f.url)
+            writer.keyBoolean("isEnabled", f.isEnabled)
+            writer.endObject()
+        }
+        writer.endArray()
+    }
+
+    internal fun writeSettings(writer: JsonWriter, s: BackupSettingsRecord) {
+        val cleanMap = BackupSettingsRegistry.toBackupMap(s)
+        writer.beginObject()
+        cleanMap.forEach { (key, value) ->
+            when (value) {
+                is String -> writer.keyString(key, value)
+                is Boolean -> writer.keyBoolean(key, value)
+                is Int -> writer.keyInt(key, value)
+                is Long -> writer.keyLong(key, value)
+                is Number -> writer.keyLong(key, value.toLong())
+            }
+        }
+        writer.endObject()
+    }
+
+    fun decode(raw: String): BackupParseResult {
+        val cleaned = raw.removePrefix("\uFEFF").trim()
+        if (cleaned.isEmpty()) {
+            return BackupParseResult.Invalid(BackupInvalidReason.EMPTY_OR_MALFORMED_JSON)
+        }
+
+        val parsedRoot = try {
+            JsonParser(cleaned).parseRootObject()
+        } catch (_: IllegalArgumentException) {
+            return BackupParseResult.Invalid(BackupInvalidReason.EMPTY_OR_MALFORMED_JSON)
+        }
+
+        val format = parsedRoot.stringOrNull("format")?.trim()
+        val hasRecognizedFormat = format != null && format in recognizedFormats
+        val hasAnySection = recognizedSectionKeys.any { it in parsedRoot.map }
+
+        if (!hasRecognizedFormat && !hasAnySection) {
+            return BackupParseResult.Invalid(BackupInvalidReason.UNRECOGNIZED_STRUCTURE)
+        }
+        if (format != null && format !in recognizedFormats) {
+            return BackupParseResult.Invalid(BackupInvalidReason.UNRECOGNIZED_STRUCTURE)
+        }
+
+        val versionRaw = parsedRoot.map["version"]
+        val version = when (versionRaw) {
+            null -> BrowserBackupSnapshot.CURRENT_VERSION
+            is Number -> {
+                val asDouble = versionRaw.toDouble()
+                val asInt = versionRaw.toInt()
+                if (asDouble != asInt.toDouble() || asInt < 1) {
+                    return BackupParseResult.Invalid(BackupInvalidReason.UNSUPPORTED_VERSION)
+                }
+                asInt
+            }
+
+            else -> return BackupParseResult.Invalid(BackupInvalidReason.UNSUPPORTED_VERSION)
+        }
+        if (version > BrowserBackupSnapshot.CURRENT_VERSION) {
+            return BackupParseResult.Invalid(BackupInvalidReason.UNSUPPORTED_VERSION)
+        }
+
+        val exportedAtMs = parsedRoot.longOrDefault("exportedAtMs", 0L)
+        val appVersionName = parsedRoot.stringOrNull("appVersionName").orEmpty()
+        val appVersionCode = parsedRoot.intOrDefault("appVersionCode", 0)
+        val activeTabId = parsedRoot.longOrNull("activeTabId")
+        val incognitoActiveTabId = parsedRoot.longOrNull("incognitoActiveTabId")
+        val settingsObj = parsedRoot.objectOrNull("settings")
+        val settings = settingsObj?.let { parseSettings(it) }
+
+        val bookmarkFolders = parseBookmarkFolders(parsedRoot)
+        val validFolderIds = bookmarkFolders.map { it.id }.toSet()
+        val bookmarks = parseBookmarks(parsedRoot, validFolderIds)
+        val history = parseHistory(parsedRoot)
+        val incognitoHistory = parseHistory(parsedRoot, "incognitoHistory")
+        val tabGroups = parseTabGroups(parsedRoot)
+        val validGroupIds = tabGroups.map { it.id }.toSet()
+        val tabs = parseTabs(parsedRoot, validGroupIds)
+        val incognitoTabGroups = parseTabGroups(parsedRoot, "incognitoTabGroups")
+        val validIncognitoGroupIds = incognitoTabGroups.map { it.id }.toSet()
+        val incognitoTabs = parseTabs(parsedRoot, validIncognitoGroupIds, "incognitoTabs")
+        val siteSettings = parseSiteSettings(parsedRoot)
+        val customBlockRules = parseCustomBlockRules(parsedRoot)
+        val seriesPresets = parseSeriesPresets(parsedRoot)
+        val mangaTags = parseMangaTags(parsedRoot)
+        val readingProgress = parseReadingProgress(parsedRoot)
+        val directories = parseDirectories(parsedRoot)
+        val adFilterLists = parseAdFilterLists(parsedRoot)
+        val extensions = parseExtensions(parsedRoot)
+        val downloads = parseDownloads(parsedRoot)
+        val processJobs = parseProcessJobs(parsedRoot)
+        val processActivityLogs = parseProcessActivityLogs(parsedRoot)
+
+        val compatibilityWarnings = buildList {
+            if (version < BrowserBackupSnapshot.CURRENT_VERSION) {
+                add("Backup schema v$version migrated safely to v${BrowserBackupSnapshot.CURRENT_VERSION} defaults.")
+            }
+            val rawLayout = settings?.customLayoutConfigEncoded
+                ?: settingsObj?.stringOrNull("customLayoutConfig")
+            if (!rawLayout.isNullOrBlank()) {
+                val report = com.example.browser.BrowserCustomLayoutConfig.decodeWithReport(rawLayout)
+                addAll(report.warnings)
+            }
+        }
+        val normalizedSettings = settings?.let { rec ->
+            if (rec.customLayoutConfigEncoded == null) {
+                val legacyLayout = settingsObj?.stringOrNull("customLayoutConfig")
+                if (!legacyLayout.isNullOrBlank()) {
+                    rec.copy(customLayoutConfigEncoded = legacyLayout)
+                } else {
+                    rec
+                }
+            } else {
+                rec
+            }
+        }
+
+        return BackupParseResult.Success(
+            BrowserBackupSnapshot(
+                format = format ?: BrowserBackupSnapshot.CURRENT_FORMAT,
+                version = version,
+                exportedAtMs = exportedAtMs,
+                appVersionName = appVersionName,
+                appVersionCode = appVersionCode,
+                activeTabId = activeTabId,
+                incognitoActiveTabId = incognitoActiveTabId,
+                settings = normalizedSettings,
+                bookmarkFolders = bookmarkFolders,
+                bookmarks = bookmarks,
+                history = history,
+                incognitoHistory = incognitoHistory,
+                tabGroups = tabGroups,
+                tabs = tabs,
+                incognitoTabGroups = incognitoTabGroups,
+                incognitoTabs = incognitoTabs,
+                siteSettings = siteSettings,
+                customBlockRules = customBlockRules,
+                seriesPresets = seriesPresets,
+                mangaTags = mangaTags,
+                readingProgress = readingProgress,
+                directories = directories,
+                adFilterLists = adFilterLists,
+                extensions = extensions,
+                downloads = downloads,
+                processJobs = processJobs,
+                processActivityLogs = processActivityLogs,
+                compatibilityWarnings = compatibilityWarnings,
+            ),
+        )
+    }
+
+    internal fun parseBookmarkFolders(root: JsonObj): List<BackupBookmarkFolderRecord> {
+        val parsed = root.arrayOfObjects("bookmarkFolders").mapIndexedNotNull { idx, obj ->
+            val id = obj.stringOrNull("id")?.trim().orEmpty()
+            val name = obj.stringOrNull("name")?.trim().orEmpty()
+            if (id.isEmpty() || name.isEmpty()) return@mapIndexedNotNull null
+            val isSystem = obj.booleanOrDefault(
+                "isSystem",
+                id == BookmarkFolderEntity.SYSTEM_LOCAL_ID ||
+                    id == BookmarkFolderEntity.SYSTEM_PRIVATE_ID ||
+                    id == BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID,
+            )
+            BackupBookmarkFolderRecord(
+                id = id,
+                name = name,
+                parentFolderId = obj.stringOrNull("parentFolderId")?.trim()?.takeIf { it.isNotEmpty() },
+                orderIndex = obj.intOrDefault("orderIndex", idx),
+                isSystem = isSystem,
+                createdAt = obj.longOrDefault("createdAt", System.currentTimeMillis()),
+            )
+        }
+        return normalizeBookmarkFolders(parsed)
+    }
+
+    internal fun parseBookmarks(
+        root: JsonObj,
+        validFolderIds: Set<String> = setOf(
+            BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+            BookmarkFolderEntity.SYSTEM_PRIVATE_ID,
+            BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID,
+        ),
+    ): List<BackupBookmarkRecord> {
+        val safeIds = validFolderIds +
+            BookmarkFolderEntity.SYSTEM_LOCAL_ID +
+            BookmarkFolderEntity.SYSTEM_PRIVATE_ID +
+            BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID
+        return root.arrayOfObjects("bookmarks").mapNotNull { obj ->
+            val url = obj.stringOrNull("url")?.trim().orEmpty()
+            if (!UrlUtils.isHttpOrHttps(url)) return@mapNotNull null
+            val title = obj.stringOrNull("title")?.trim().orEmpty().ifBlank {
+                UrlUtils.displayHostOrUrl(url)
+            }
+            val rawFolderId = obj.stringOrNull("folderId")?.trim().orEmpty()
+            val resolvedFolderId = rawFolderId.takeIf { it.isNotEmpty() && it in safeIds }
+                ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID
+            BackupBookmarkRecord(
+                title = title,
+                url = url,
+                createdAt = obj.longOrDefault("createdAt", System.currentTimeMillis()),
+                folderId = resolvedFolderId,
+            )
+        }.distinctBy { it.url }
+    }
+
+    internal fun parseHistory(root: JsonObj, key: String = "history"): List<BackupHistoryRecord> =
+        root.arrayOfObjects(key).mapNotNull { obj ->
+            val url = obj.stringOrNull("url")?.trim().orEmpty()
+            if (!UrlUtils.isHttpOrHttps(url)) return@mapNotNull null
+            val title = obj.stringOrNull("title")?.trim().orEmpty().ifBlank {
+                UrlUtils.displayHostOrUrl(url)
+            }
+            BackupHistoryRecord(
+                title = title,
+                url = url,
+                visitedAt = obj.longOrDefault("visitedAt", System.currentTimeMillis()),
+            )
+        }.distinctBy { it.url to it.visitedAt }
+
+    internal fun parseTabGroups(root: JsonObj, key: String = "tabGroups"): List<BackupTabGroupRecord> =
+        root.arrayOfObjects(key).mapNotNull { obj ->
+            val id = obj.longOrNull("id") ?: return@mapNotNull null
+            val title = obj.stringOrNull("title")?.trim().orEmpty()
+            if (title.isEmpty()) return@mapNotNull null
+            BackupTabGroupRecord(
+                id = id,
+                title = title,
+                isExpanded = obj.booleanOrDefault("isExpanded", true),
+                position = obj.intOrDefault("position", 0),
+                createdAt = obj.longOrDefault("createdAt", System.currentTimeMillis()),
+            )
+        }.distinctBy { it.id }
+
+    internal fun parseTabs(
+        root: JsonObj,
+        validGroupIds: Set<Long>,
+        key: String = "tabs",
+    ): List<BackupTabRecord> =
+        root.arrayOfObjects(key).mapNotNull { obj ->
+            val id = obj.longOrNull("id") ?: return@mapNotNull null
+            val url = obj.stringOrNull("url")?.trim().orEmpty()
+            if (url.isEmpty() || (!UrlUtils.isHomeUrl(url) && !UrlUtils.isHttpOrHttps(url))) {
+                return@mapNotNull null
+            }
+            val title = obj.stringOrNull("title")?.trim().orEmpty()
+            val groupId = obj.longOrNull("groupId")?.takeIf { it in validGroupIds }
+            BackupTabRecord(
+                id = id,
+                url = url,
+                title = title,
+                isDesktopMode = obj.booleanOrDefault("isDesktopMode", false),
+                position = obj.intOrDefault("position", 0),
+                lastAccessedAt = obj.longOrDefault("lastAccessedAt", System.currentTimeMillis()),
+                groupId = groupId,
+            )
+        }.distinctBy { it.id }
+
+    internal fun parseSiteSettings(root: JsonObj): List<BackupSiteSettingRecord> =
+        root.arrayOfObjects("siteSettings").mapNotNull { obj ->
+            val host = obj.stringOrNull("host")?.trim()?.lowercase().orEmpty()
+            val adBlock = obj.booleanOrNull("adBlockEnabled") ?: return@mapNotNull null
+            if (host.isEmpty()) return@mapNotNull null
+            BackupSiteSettingRecord(
+                host = host,
+                adBlockEnabled = adBlock,
+                updatedAt = obj.longOrDefault("updatedAt", System.currentTimeMillis()),
+            )
+        }.distinctBy { it.host }
+
+    internal fun parseCustomBlockRules(root: JsonObj): List<BackupCustomBlockRuleRecord> =
+        root.arrayOfObjects("customBlockRules").mapNotNull { obj ->
+            val siteHost = obj.stringOrNull("siteHost")?.trim()?.lowercase().orEmpty()
+            val pattern = obj.stringOrNull("pattern")?.trim().orEmpty()
+            val isHostRule = obj.booleanOrNull("isHostRule") ?: return@mapNotNull null
+            if (siteHost.isEmpty() || pattern.isEmpty()) return@mapNotNull null
+            BackupCustomBlockRuleRecord(
+                siteHost = siteHost,
+                pattern = pattern,
+                isHostRule = isHostRule,
+                createdAt = obj.longOrDefault("createdAt", System.currentTimeMillis()),
+            )
+        }.distinctBy { Triple(it.siteHost, it.pattern, it.isHostRule) }
+
+    internal fun parseSeriesPresets(root: JsonObj): List<BackupSeriesPresetRecord> =
+        root.arrayOfObjects("seriesPresets").mapNotNull { obj ->
+            val seriesName = obj.stringOrNull("seriesName")?.trim().orEmpty()
+            if (seriesName.isEmpty()) return@mapNotNull null
+            BackupSeriesPresetRecord(
+                seriesName = seriesName,
+                tags = obj.stringOrNull("tags").orEmpty(),
+                genre = obj.stringOrNull("genre").orEmpty(),
+                seriesGroup = obj.stringOrNull("seriesGroup").orEmpty(),
+                languageIso = obj.stringOrNull("languageIso")?.ifBlank { "th" } ?: "th",
+                rightToLeft = obj.booleanOrDefault("rightToLeft", true),
+                writer = obj.stringOrNull("writer").orEmpty(),
+                updatedAt = obj.longOrDefault("updatedAt", System.currentTimeMillis()),
+            )
+        }.distinctBy { it.seriesName }
+
+    internal fun parseMangaTags(root: JsonObj): List<BackupMangaTagRecord> =
+        root.arrayOfObjects("mangaTags").mapNotNull { obj ->
+            val tag = obj.stringOrNull("tag")?.trim().orEmpty()
+            if (tag.isEmpty()) return@mapNotNull null
+            BackupMangaTagRecord(
+                tag = tag,
+                lastUsedAt = obj.longOrDefault("lastUsedAt", System.currentTimeMillis()),
+            )
+        }.distinctBy { it.tag }
+
+    internal fun parseReadingProgress(root: JsonObj): List<BackupReadingProgressRecord> =
+        root.arrayOfObjects("readingProgress").mapNotNull { obj ->
+            val key = obj.stringOrNull("chapterKey")?.trim().orEmpty()
+            val totalPages = obj.intOrDefault("totalPages", 0)
+            if (key.isEmpty() || totalPages <= 0) return@mapNotNull null
+            val lastPage = obj.intOrDefault("lastPageIndex", 0).coerceIn(0, totalPages - 1)
+            BackupReadingProgressRecord(
+                chapterKey = key,
+                lastPageIndex = lastPage,
+                totalPages = totalPages,
+                updatedAt = obj.longOrDefault("updatedAt", System.currentTimeMillis()),
+            )
+        }.distinctBy { it.chapterKey }
+
+    internal fun parseDirectories(root: JsonObj): List<BackupDirectoryRecord> =
+        root.arrayOfObjects("directories").mapIndexedNotNull { idx, obj ->
+            val id = obj.stringOrNull("id")?.trim().orEmpty()
+            val displayName = obj.stringOrNull("displayName")?.trim().orEmpty()
+            val treeUri = obj.stringOrNull("treeUri")?.trim().orEmpty()
+            if (id.isEmpty() || displayName.isEmpty()) return@mapIndexedNotNull null
+            val isDefault = obj.booleanOrDefault("isDefault", false)
+            val defaultKindId = obj.stringOrNull("defaultKindId")?.takeIf { it.isNotBlank() }
+            val isLocked = obj.booleanOrDefault("isLocked", isDefault || !defaultKindId.isNullOrBlank())
+            BackupDirectoryRecord(
+                id = id,
+                displayName = displayName,
+                treeUri = treeUri,
+                isDefault = isDefault,
+                defaultKindId = defaultKindId,
+                providerAuthority = obj.stringOrNull("providerAuthority")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: LibraryDirectoryConfig.extractAuthorityFromUri(treeUri),
+                pathHint = obj.stringOrNull("pathHint")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: LibraryDirectoryConfig.extractPathHintFromUri(treeUri),
+                orderIndex = obj.intOrDefault("orderIndex", idx),
+                isLocked = isLocked,
+            )
+        }.distinctBy { it.id }.sortedBy { it.orderIndex }
+
+    internal fun parseAdFilterLists(root: JsonObj): List<BackupAdFilterRecord> =
+        root.arrayOfObjects("adFilterLists").mapNotNull { obj ->
+            val url = obj.stringOrNull("url")?.trim().orEmpty()
+            if (!UrlUtils.isHttpOrHttps(url)) return@mapNotNull null
+            val name = obj.stringOrNull("name")?.trim().orEmpty().ifBlank { url }
+            BackupAdFilterRecord(
+                name = name,
+                url = url,
+                isEnabled = obj.booleanOrDefault("isEnabled", true),
+            )
+        }.distinctBy { it.url.trim().lowercase() }
+
+    internal fun parseExtensions(root: JsonObj): List<BackupExtensionRecord> =
+        root.arrayOfObjects("extensions").mapNotNull { obj ->
+            val id = obj.stringOrNull("id")?.trim().orEmpty()
+            val name = obj.stringOrNull("name")?.trim().orEmpty()
+            if (id.isEmpty() || name.isEmpty()) return@mapNotNull null
+            BackupExtensionRecord(
+                id = id,
+                name = name,
+                version = obj.stringOrNull("version").orEmpty(),
+                source = obj.stringOrNull("source")?.trim()?.ifBlank { "UNKNOWN" } ?: "UNKNOWN",
+                enabled = obj.booleanOrDefault("enabled", true),
+            )
+        }.distinctBy { it.id }
+
+    internal fun parseDownloads(root: JsonObj): List<BackupDownloadRecord> =
+        root.arrayOfObjects("downloads").mapNotNull { obj ->
+            val fileName = obj.stringOrNull("fileName")?.trim().orEmpty()
+            val url = obj.stringOrNull("url")?.trim().orEmpty()
+            if (fileName.isEmpty() && url.isEmpty()) return@mapNotNull null
+            BackupDownloadRecord(
+                fileName = fileName.ifBlank { url },
+                url = url,
+                mimeType = obj.stringOrNull("mimeType").orEmpty(),
+                createdAt = obj.longOrDefault("createdAt", 0L),
+            )
+        }
+
+    internal fun parseProcessJobs(root: JsonObj): List<BackupProcessJobRecord> =
+        root.arrayOfObjects("processJobs").mapNotNull { obj ->
+            val jobId = obj.stringOrNull("jobId")?.trim().orEmpty()
+            val status = obj.stringOrNull("status")?.trim().orEmpty()
+            // Never restore unfinished jobs from a backup.
+            if (jobId.isEmpty() || status !in FINISHED_PROCESS_STATUS_IDS) return@mapNotNull null
+            BackupProcessJobRecord(
+                jobId = jobId,
+                jobType = obj.stringOrNull("jobType")?.trim().orEmpty().ifBlank { "SCAN" },
+                displayName = obj.stringOrNull("displayName").orEmpty(),
+                description = obj.stringOrNull("description").orEmpty(),
+                sourceLocation = obj.stringOrNull("sourceLocation").orEmpty(),
+                destinationLocation = obj.stringOrNull("destinationLocation").orEmpty(),
+                createdAtUtcMs = obj.longOrDefault("createdAtUtcMs", 0L),
+                startedAtUtcMs = obj.longOrDefault("startedAtUtcMs", 0L),
+                updatedAtUtcMs = obj.longOrDefault("updatedAtUtcMs", 0L),
+                completedAtUtcMs = obj.longOrDefault("completedAtUtcMs", 0L),
+                status = status,
+                currentStage = obj.stringOrNull("currentStage").orEmpty(),
+                completedItems = obj.intOrDefault("completedItems", 0),
+                totalItems = obj.intOrDefault("totalItems", 0),
+                failedItems = obj.intOrDefault("failedItems", 0),
+                skippedItems = obj.intOrDefault("skippedItems", 0),
+                warningItems = obj.intOrDefault("warningItems", 0),
+                errorMessage = obj.stringOrNull("errorMessage").orEmpty(),
+            )
+        }.distinctBy { it.jobId }
+
+    internal fun parseProcessActivityLogs(root: JsonObj): List<BackupProcessLogRecord> =
+        root.arrayOfObjects("processActivityLogs").mapNotNull { obj ->
+            val description = obj.stringOrNull("description")?.trim().orEmpty()
+            if (description.isEmpty()) return@mapNotNull null
+            BackupProcessLogRecord(
+                jobId = obj.stringOrNull("jobId").orEmpty(),
+                timestampUtcMs = obj.longOrDefault("timestampUtcMs", 0L),
+                operationType = obj.stringOrNull("operationType").orEmpty(),
+                category = obj.stringOrNull("category").orEmpty(),
+                severity = obj.stringOrNull("severity")?.trim()?.ifBlank { "INFO" } ?: "INFO",
+                sourceRef = obj.stringOrNull("sourceRef").orEmpty(),
+                destinationRef = obj.stringOrNull("destinationRef").orEmpty(),
+                fileName = obj.stringOrNull("fileName").orEmpty(),
+                description = description,
+                result = obj.stringOrNull("result").orEmpty(),
+                technicalDetails = obj.stringOrNull("technicalDetails").orEmpty(),
+            )
+        }
+
+    fun isFinishedProcessStatus(statusId: String): Boolean = statusId in FINISHED_PROCESS_STATUS_IDS
+
+    fun encodeExtensionsList(extensions: List<BackupExtensionRecord>): String {
+        if (extensions.isEmpty()) return ""
+        val sb = StringBuilder(256)
+        val writer = JsonWriter(sb)
+        writer.beginObject()
+        writer.key("extensions")
+        writer.beginArray()
+        extensions.forEach { ext ->
+            writer.beginObject()
+            writer.keyString("id", ext.id)
+            writer.keyString("name", ext.name)
+            writer.keyString("version", ext.version)
+            writer.keyString("source", ext.source)
+            writer.keyBoolean("enabled", ext.enabled)
+            writer.endObject()
+        }
+        writer.endArray()
+        writer.endObject()
+        return sb.toString()
+    }
+
+    fun decodeExtensionsList(raw: String): List<BackupExtensionRecord> {
+        val cleaned = raw.trim()
+        if (cleaned.isEmpty()) return emptyList()
+        return try {
+            parseExtensions(JsonParser(cleaned).parseRootObject())
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    internal fun parseSettings(obj: JsonObj): BackupSettingsRecord =
+        BackupSettingsRegistry.fromRawMap(obj.map)
+
+    // ---- Pure-Kotlin Merge Helpers (preserving existing user data) ----
+
+    data class BookmarkTreeRestoreResult(
+        val folders: List<BookmarkFolderEntity>,
+        val bookmarks: List<BookmarkEntity>,
+        val addedFoldersCount: Int,
+        val addedBookmarksCount: Int,
+    )
+
+    fun normalizeBookmarkFolders(
+        folders: List<BackupBookmarkFolderRecord>,
+    ): List<BackupBookmarkFolderRecord> {
+        val now = System.currentTimeMillis()
+        val byId = LinkedHashMap<String, BackupBookmarkFolderRecord>()
+        byId[BookmarkFolderEntity.SYSTEM_LOCAL_ID] = BackupBookmarkFolderRecord(
+            id = BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+            name = BookmarkFolderEntity.SYSTEM_LOCAL_NAME,
+            parentFolderId = null,
+            orderIndex = 0,
+            isSystem = true,
+            createdAt = now,
+        )
+        byId[BookmarkFolderEntity.SYSTEM_PRIVATE_ID] = BackupBookmarkFolderRecord(
+            id = BookmarkFolderEntity.SYSTEM_PRIVATE_ID,
+            name = BookmarkFolderEntity.SYSTEM_PRIVATE_NAME,
+            parentFolderId = null,
+            orderIndex = 1,
+            isSystem = true,
+            createdAt = now,
+        )
+        byId[BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID] = BackupBookmarkFolderRecord(
+            id = BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID,
+            name = BookmarkFolderEntity.SYSTEM_BROWSERHOME_NAME,
+            parentFolderId = null,
+            orderIndex = 2,
+            isSystem = true,
+            createdAt = now,
+        )
+
+        folders.forEach { rec ->
+            val cleanId = rec.id.trim()
+            val cleanName = rec.name.trim()
+            if (cleanId.isEmpty() || cleanName.isEmpty()) return@forEach
+            if (cleanId == BookmarkFolderEntity.SYSTEM_LOCAL_ID ||
+                cleanId == BookmarkFolderEntity.SYSTEM_PRIVATE_ID ||
+                cleanId == BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID
+            ) {
+                val existingSys = byId[cleanId]!!
+                byId[cleanId] = existingSys.copy(
+                    createdAt = rec.createdAt.takeIf { it > 0L } ?: existingSys.createdAt,
+                )
+                return@forEach
+            }
+            if (!byId.containsKey(cleanId)) {
+                byId[cleanId] = rec.copy(
+                    id = cleanId,
+                    name = cleanName,
+                    parentFolderId = rec.parentFolderId?.trim()?.takeIf { it.isNotEmpty() && it != cleanId },
+                    orderIndex = rec.orderIndex.coerceAtLeast(3),
+                    isSystem = false,
+                    createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+                )
+            }
+        }
+
+        // Remove dangling parents and break any cycles.
+        val validIds = byId.keys.toSet()
+        return byId.values.map { folder ->
+            if (folder.isSystem) {
+                folder.copy(parentFolderId = null)
+            } else {
+                val safeParent = sanitizeParentId(folder.id, folder.parentFolderId, byId, validIds)
+                folder.copy(parentFolderId = safeParent)
+            }
+        }.sortedWith(compareBy<BackupBookmarkFolderRecord> { it.orderIndex }.thenBy { it.name.lowercase() })
+    }
+
+    private fun sanitizeParentId(
+        folderId: String,
+        candidateParentId: String?,
+        byId: Map<String, BackupBookmarkFolderRecord>,
+        validIds: Set<String>,
+    ): String? {
+        if (candidateParentId.isNullOrBlank() || candidateParentId == folderId || candidateParentId !in validIds) {
+            return null
+        }
+        val visited = HashSet<String>()
+        visited.add(folderId)
+        var cursor: String? = candidateParentId
+        while (cursor != null) {
+            if (!visited.add(cursor)) return null
+            cursor = byId[cursor]?.parentFolderId
+        }
+        return candidateParentId
+    }
+
+    fun prepareReplaceBookmarkTree(
+        importedFolders: List<BackupBookmarkFolderRecord>,
+        importedBookmarks: List<BackupBookmarkRecord>,
+    ): BookmarkTreeRestoreResult {
+        val now = System.currentTimeMillis()
+        val normalizedFolders = normalizeBookmarkFolders(importedFolders).map { rec ->
+            BookmarkFolderEntity(
+                id = rec.id,
+                name = rec.name,
+                parentFolderId = rec.parentFolderId,
+                orderIndex = rec.orderIndex,
+                isSystem = rec.isSystem,
+                createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+            )
+        }
+        val validFolderIds = normalizedFolders.map { it.id }.toSet()
+        val safeBookmarks = importedBookmarks
+            .filter { UrlUtils.isHttpOrHttps(it.url) }
+            .distinctBy { it.url }
+            .map { rec ->
+                BookmarkEntity(
+                    title = rec.title.ifBlank { UrlUtils.displayHostOrUrl(rec.url) },
+                    url = rec.url,
+                    createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+                    folderId = rec.folderId.takeIf { it in validFolderIds }
+                        ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+                )
+            }
+        return BookmarkTreeRestoreResult(
+            folders = normalizedFolders,
+            bookmarks = safeBookmarks,
+            addedFoldersCount = normalizedFolders.count { !it.isSystem },
+            addedBookmarksCount = safeBookmarks.size,
+        )
+    }
+
+    fun mergeBookmarkTree(
+        existingFolders: List<BookmarkFolderEntity>,
+        existingBookmarks: List<BookmarkEntity>,
+        importedFolders: List<BackupBookmarkFolderRecord>,
+        importedBookmarks: List<BackupBookmarkRecord>,
+    ): BookmarkTreeRestoreResult {
+        val now = System.currentTimeMillis()
+        val allFolders = LinkedHashMap<String, BookmarkFolderEntity>()
+        BookmarkFolderEntity.defaultSystemFolders(now).forEach { allFolders[it.id] = it }
+        existingFolders.forEach { folder ->
+            if (folder.id == BookmarkFolderEntity.SYSTEM_LOCAL_ID ||
+                folder.id == BookmarkFolderEntity.SYSTEM_PRIVATE_ID ||
+                folder.id == BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID
+            ) {
+                return@forEach
+            }
+            allFolders[folder.id] = folder
+        }
+
+        val normalizedImported = normalizeBookmarkFolders(importedFolders)
+        val idRemap = HashMap<String, String>()
+        val newFoldersToInsert = ArrayList<BookmarkFolderEntity>()
+
+        // Pass 1: assign collision-safe IDs
+        normalizedImported.forEach { rec ->
+            if (rec.isSystem ||
+                rec.id == BookmarkFolderEntity.SYSTEM_LOCAL_ID ||
+                rec.id == BookmarkFolderEntity.SYSTEM_PRIVATE_ID ||
+                rec.id == BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID
+            ) {
+                idRemap[rec.id] = rec.id
+                return@forEach
+            }
+            val existing = allFolders[rec.id]
+            if (existing == null) {
+                idRemap[rec.id] = rec.id
+            } else if (existing.name.equals(rec.name, ignoreCase = true)) {
+                idRemap[rec.id] = existing.id
+            } else {
+                var suffix = 2
+                var candidate = "${rec.id}_$suffix"
+                while (candidate in allFolders || candidate in idRemap.values) {
+                    suffix++
+                    candidate = "${rec.id}_$suffix"
+                }
+                idRemap[rec.id] = candidate
+            }
+        }
+
+        // Pass 2: materialize new folders with remapped parentFolderId
+        var nextOrder = (allFolders.values.maxOfOrNull { it.orderIndex } ?: 2) + 1
+        normalizedImported.forEach { rec ->
+            if (rec.isSystem) return@forEach
+            val mappedId = idRemap[rec.id] ?: return@forEach
+            if (allFolders.containsKey(mappedId)) return@forEach
+            val mappedParent = rec.parentFolderId?.let { idRemap[it] ?: it }
+                ?.takeIf { it != mappedId && (it in allFolders || it in idRemap.values) }
+            val created = BookmarkFolderEntity(
+                id = mappedId,
+                name = rec.name,
+                parentFolderId = mappedParent,
+                orderIndex = nextOrder++,
+                isSystem = false,
+                createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+            )
+            allFolders[mappedId] = created
+            newFoldersToInsert.add(created)
+        }
+
+        // Validate final parent links (prevent dangling after partial merge)
+        val validIds = allFolders.keys.toSet()
+        val sanitizedNewFolders = newFoldersToInsert.map { f ->
+            if (f.parentFolderId != null && f.parentFolderId !in validIds) {
+                f.copy(parentFolderId = null)
+            } else {
+                f
+            }
+        }
+
+        val existingUrls = existingBookmarks.map { it.url }.toSet()
+        val newBookmarks = importedBookmarks
+            .filter { UrlUtils.isHttpOrHttps(it.url) && it.url !in existingUrls }
+            .distinctBy { it.url }
+            .map { rec ->
+                val remapped = idRemap[rec.folderId] ?: rec.folderId
+                val safeFolderId = remapped.takeIf { it in validIds }
+                    ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID
+                BookmarkEntity(
+                    title = rec.title.ifBlank { UrlUtils.displayHostOrUrl(rec.url) },
+                    url = rec.url,
+                    createdAt = rec.createdAt.takeIf { it > 0L } ?: now,
+                    folderId = safeFolderId,
+                )
+            }
+
+        return BookmarkTreeRestoreResult(
+            folders = sanitizedNewFolders,
+            bookmarks = newBookmarks,
+            addedFoldersCount = sanitizedNewFolders.size,
+            addedBookmarksCount = newBookmarks.size,
+        )
+    }
+
+    fun mergeBookmarks(
+        existing: List<BookmarkEntity>,
+        imported: List<BackupBookmarkRecord>,
+        validFolderIds: Set<String> = setOf(
+            BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+            BookmarkFolderEntity.SYSTEM_PRIVATE_ID,
+            BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID,
+        ),
+    ): List<BookmarkEntity> {
+        val safeIds = validFolderIds +
+            BookmarkFolderEntity.SYSTEM_LOCAL_ID +
+            BookmarkFolderEntity.SYSTEM_PRIVATE_ID +
+            BookmarkFolderEntity.SYSTEM_BROWSERHOME_ID
+        val existingUrls = existing.map { it.url }.toSet()
+        return imported
+            .filter { it.url !in existingUrls }
+            .map { rec ->
+                BookmarkEntity(
+                    title = rec.title,
+                    url = rec.url,
+                    createdAt = rec.createdAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                    folderId = rec.folderId.takeIf { it in safeIds }
+                        ?: BookmarkFolderEntity.SYSTEM_LOCAL_ID,
+                )
+            }
+    }
+
+    fun mergeHistory(
+        existing: List<HistoryEntity>,
+        imported: List<BackupHistoryRecord>,
+    ): List<HistoryEntity> {
+        val existingKeys = existing.map { it.url to it.visitedAt }.toSet()
+        return imported
+            .filter { (it.url to it.visitedAt) !in existingKeys }
+            .map { rec ->
+                HistoryEntity(
+                    title = rec.title,
+                    url = rec.url,
+                    visitedAt = rec.visitedAt.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                )
+            }
+    }
+
+    fun mergeDirectories(
+        existing: LibraryDirectoryConfig,
+        imported: List<BackupDirectoryRecord>,
+    ): LibraryDirectoryConfig {
+        if (imported.isEmpty()) return existing
+        val existingIds = existing.entries.map { it.id }.toMutableSet()
+        val existingUris = existing.entries
+            .map { LibraryDirectoryManager.normalizeUriKey(it.treeUri) }
+            .filter { it.isNotEmpty() }
+            .toMutableSet()
+        val merged = existing.entries.toMutableList()
+        imported.sortedBy { it.orderIndex }.forEach { rec ->
+            val uriKey = LibraryDirectoryManager.normalizeUriKey(rec.treeUri)
+            if (rec.id in existingIds) {
+                // If existing default entry has empty URI, restore URI reference from backup without overwriting display name
+                val idx = merged.indexOfFirst { it.id == rec.id }
+                if (idx >= 0 && merged[idx].treeUri.isBlank() && rec.treeUri.isNotBlank() && uriKey !in existingUris) {
+                    merged[idx] = merged[idx].copy(
+                        treeUri = rec.treeUri,
+                        providerAuthority = rec.providerAuthority,
+                        pathHint = rec.pathHint,
+                    )
+                    existingUris.add(uriKey)
+                }
+            } else if (uriKey.isEmpty() || uriKey !in existingUris) {
+                merged.add(rec.toEntry())
+                existingIds.add(rec.id)
+                if (uriKey.isNotEmpty()) existingUris.add(uriKey)
+            }
+        }
+        return LibraryDirectoryConfig(entries = merged, initialized = true)
+    }
+
+    fun restoreDirectories(imported: List<BackupDirectoryRecord>): LibraryDirectoryConfig {
+        if (imported.isEmpty()) return LibraryDirectoryConfig()
+        val entries = imported.sortedBy { it.orderIndex }.map { it.toEntry() }.distinctBy { it.id }
+        return LibraryDirectoryConfig(entries = entries, initialized = true)
+    }
+
+    fun mergeSiteSettings(
+        existing: List<SiteSettingEntity>,
+        imported: List<BackupSiteSettingRecord>,
+    ): List<SiteSettingEntity> {
+        val existingHosts = existing.map { it.host }.toSet()
+        return imported
+            .filter { it.host !in existingHosts }
+            .map { SiteSettingEntity(it.host, it.adBlockEnabled, it.updatedAt) }
+    }
+
+    fun mergeCustomBlockRules(
+        existing: List<CustomBlockRuleEntity>,
+        imported: List<BackupCustomBlockRuleRecord>,
+    ): List<CustomBlockRuleEntity> {
+        val existingKeys = existing.map { Triple(it.siteHost, it.pattern, it.isHostRule) }.toSet()
+        return imported
+            .filter { Triple(it.siteHost, it.pattern, it.isHostRule) !in existingKeys }
+            .map {
+                CustomBlockRuleEntity(
+                    siteHost = it.siteHost,
+                    pattern = it.pattern,
+                    isHostRule = it.isHostRule,
+                    createdAt = it.createdAt.takeIf { ts -> ts > 0L } ?: System.currentTimeMillis(),
+                )
+            }
+    }
+
+    fun mergeSeriesPresets(
+        existing: List<SeriesPresetEntity>,
+        imported: List<BackupSeriesPresetRecord>,
+    ): List<SeriesPresetEntity> {
+        val existingNames = existing.map { it.seriesName }.toSet()
+        return imported
+            .filter { it.seriesName !in existingNames }
+            .map {
+                SeriesPresetEntity(
+                    seriesName = it.seriesName,
+                    tags = it.tags,
+                    genre = it.genre,
+                    seriesGroup = it.seriesGroup,
+                    languageIso = it.languageIso,
+                    rightToLeft = it.rightToLeft,
+                    writer = it.writer,
+                    updatedAt = it.updatedAt,
+                )
+            }
+    }
+
+    fun mergeMangaTags(
+        existing: List<MangaTagEntity>,
+        imported: List<BackupMangaTagRecord>,
+    ): List<MangaTagEntity> {
+        val existingTags = existing.map { it.tag }.toSet()
+        return imported
+            .filter { it.tag !in existingTags }
+            .map { MangaTagEntity(tag = it.tag, lastUsedAt = it.lastUsedAt) }
+    }
+
+    fun mergeReadingProgress(
+        existing: List<ReadingProgressEntity>,
+        imported: List<BackupReadingProgressRecord>,
+    ): List<ReadingProgressEntity> {
+        val existingKeys = existing.map { it.chapterKey }.toSet()
+        return imported
+            .filter { it.chapterKey !in existingKeys }
+            .map {
+                ReadingProgressEntity(
+                    chapterKey = it.chapterKey,
+                    lastPageIndex = it.lastPageIndex,
+                    totalPages = it.totalPages,
+                    updatedAt = it.updatedAt,
+                )
+            }
+    }
+
+    fun mergeTabWorkspace(
+        existing: TabWorkspaceState,
+        importedTabs: List<BackupTabRecord>,
+        importedGroups: List<BackupTabGroupRecord>,
+    ): TabWorkspaceState {
+        if (importedTabs.isEmpty()) {
+            return TabGroupManager.normalize(existing.tabs, existing.groups)
+        }
+        val existingTabIds = existing.tabs.map { it.id }.toMutableSet()
+        val existingGroupIds = existing.groups.map { it.id }.toMutableSet()
+        var nextIdSeed = ((existingTabIds + existingGroupIds).maxOrNull() ?: 0L) + 1L
+
+        val groupIdMap = mutableMapOf<Long, Long>()
+        val mappedGroups = importedGroups.map { g ->
+            val newId = if (g.id !in existingGroupIds) {
+                existingGroupIds.add(g.id)
+                g.id
+            } else {
+                while (nextIdSeed in existingGroupIds || nextIdSeed in existingTabIds) nextIdSeed++
+                val allocated = nextIdSeed++
+                existingGroupIds.add(allocated)
+                allocated
+            }
+            groupIdMap[g.id] = newId
+            TabGroupEntity(
+                id = newId,
+                title = g.title,
+                isExpanded = g.isExpanded,
+                position = existing.tabs.size + g.position,
+                createdAt = g.createdAt,
+            )
+        }
+
+        val basePos = (existing.tabs.maxOfOrNull { it.position } ?: -1) + 1
+        val mappedTabs = importedTabs.sortedBy { it.position }.mapIndexed { index, t ->
+            val newTabId = if (t.id !in existingTabIds) {
+                existingTabIds.add(t.id)
+                t.id
+            } else {
+                while (nextIdSeed in existingTabIds || nextIdSeed in existingGroupIds) nextIdSeed++
+                val allocated = nextIdSeed++
+                existingTabIds.add(allocated)
+                allocated
+            }
+            TabEntity(
+                id = newTabId,
+                url = t.url,
+                title = t.title,
+                isDesktopMode = t.isDesktopMode,
+                position = basePos + index,
+                lastAccessedAt = t.lastAccessedAt,
+                savedStateBlob = null,
+                groupId = t.groupId?.let { groupIdMap[it] },
+            )
+        }
+
+        return TabGroupManager.normalize(
+            tabs = existing.tabs + mappedTabs,
+            groups = existing.groups + mappedGroups,
+        )
+    }
+
+    // ---- Pure-Kotlin JSON Writer & Recursive-Descent Parser ----
+
+    private enum class ContainerKind {
+        OBJECT,
+        ARRAY,
+    }
+
+    internal class JsonWriter(private val sb: Appendable) {
+        private var indent = 0
+        private val kindStack = ArrayDeque<ContainerKind>()
+        private val firstItemStack = ArrayDeque<Boolean>()
+
+        fun beginObject() {
+            prepareArrayItemIfNeeded()
+            sb.append('{')
+            indent += 2
+            kindStack.addLast(ContainerKind.OBJECT)
+            firstItemStack.addLast(true)
+        }
+
+        fun endObject() {
+            kindStack.removeLast()
+            val empty = firstItemStack.removeLast()
+            indent -= 2
+            if (!empty) {
+                sb.append('\n').append(" ".repeat(indent))
+            }
+            sb.append('}')
+        }
+
+        fun beginArray() {
+            prepareArrayItemIfNeeded()
+            sb.append('[')
+            indent += 2
+            kindStack.addLast(ContainerKind.ARRAY)
+            firstItemStack.addLast(true)
+        }
+
+        fun endArray() {
+            kindStack.removeLast()
+            val empty = firstItemStack.removeLast()
+            indent -= 2
+            if (!empty) {
+                sb.append('\n').append(" ".repeat(indent))
+            }
+            sb.append(']')
+        }
+
+        fun key(name: String) {
+            val isFirst = firstItemStack.last()
+            if (!isFirst) {
+                sb.append(',')
+            } else {
+                firstItemStack[firstItemStack.lastIndex] = false
+            }
+            sb.append('\n').append(" ".repeat(indent))
+            appendEscapedString(name)
+            sb.append(": ")
+        }
+
+        fun keyString(name: String, value: String) {
+            key(name)
+            appendEscapedString(value)
+        }
+
+        fun keyInt(name: String, value: Int) {
+            key(name)
+            sb.append(value.toString())
+        }
+
+        fun keyLong(name: String, value: Long) {
+            key(name)
+            sb.append(value.toString())
+        }
+
+        fun keyBoolean(name: String, value: Boolean) {
+            key(name)
+            sb.append(if (value) "true" else "false")
+        }
+
+        fun keyNullableLong(name: String, value: Long?) {
+            key(name)
+            if (value == null) sb.append("null") else sb.append(value.toString())
+        }
+
+        fun keyNullableString(name: String, value: String?) {
+            key(name)
+            if (value == null) sb.append("null") else appendEscapedString(value)
+        }
+
+        fun arrayString(value: String) {
+            prepareArrayItemIfNeeded()
+            appendEscapedString(value)
+        }
+
+        private fun prepareArrayItemIfNeeded() {
+            if (kindStack.lastOrNull() == ContainerKind.ARRAY) {
+                val isFirst = firstItemStack.last()
+                if (!isFirst) {
+                    sb.append(',')
+                } else {
+                    firstItemStack[firstItemStack.lastIndex] = false
+                }
+                sb.append('\n').append(" ".repeat(indent))
+            }
+        }
+
+        private fun appendEscapedString(value: String) {
+            sb.append('"')
+            value.forEach { ch ->
+                when (ch) {
+                    '"' -> sb.append("\\\"")
+                    '\\' -> sb.append("\\\\")
+                    '\b' -> sb.append("\\b")
+                    '\u000C' -> sb.append("\\f")
+                    '\n' -> sb.append("\\n")
+                    '\r' -> sb.append("\\r")
+                    '\t' -> sb.append("\\t")
+                    else -> if (ch.code < 0x20) {
+                        sb.append(String.format("\\u%04x", ch.code))
+                    } else {
+                        sb.append(ch)
+                    }
+                }
+            }
+            sb.append('"')
+        }
+    }
+
+    internal class JsonObj(val map: Map<String, Any?>) {
+        fun stringOrNull(key: String): String? = map[key] as? String
+        fun booleanOrNull(key: String): Boolean? = map[key] as? Boolean
+        fun booleanOrDefault(key: String, default: Boolean): Boolean =
+            (map[key] as? Boolean) ?: default
+
+        fun longOrNull(key: String): Long? = (map[key] as? Number)?.toLong()
+        fun longOrDefault(key: String, default: Long): Long =
+            (map[key] as? Number)?.toLong() ?: default
+
+        fun intOrNull(key: String): Int? = (map[key] as? Number)?.toInt()
+        fun intOrDefault(key: String, default: Int): Int =
+            (map[key] as? Number)?.toInt() ?: default
+
+        fun objectOrNull(key: String): JsonObj? {
+            @Suppress("UNCHECKED_CAST")
+            val raw = map[key] as? Map<String, Any?> ?: return null
+            return JsonObj(raw)
+        }
+
+        fun arrayOfObjects(key: String): List<JsonObj> {
+            val rawList = map[key] as? List<*> ?: return emptyList()
+            return rawList.mapNotNull { item ->
+                @Suppress("UNCHECKED_CAST")
+                val m = item as? Map<String, Any?> ?: return@mapNotNull null
+                JsonObj(m)
+            }
+        }
+    }
+
+    internal class JsonParser(private val src: String) {
+        private var pos = 0
+
+        fun parseRootObject(): JsonObj {
+            skipWhitespace()
+            if (peek() != '{') throw IllegalArgumentException("Expected '{'")
+            val obj = parseObject()
+            skipWhitespace()
+            if (pos != src.length) throw IllegalArgumentException("Trailing content")
+            return JsonObj(obj)
+        }
+
+        private fun parseValue(): Any? {
+            skipWhitespace()
+            if (pos >= src.length) throw IllegalArgumentException("Unexpected EOF")
+            return when (val ch = src[pos]) {
+                '{' -> parseObject()
+                '[' -> parseArray()
+                '"' -> parseString()
+                't', 'f' -> parseBoolean()
+                'n' -> parseNull()
+                '-', in '0'..'9' -> parseNumber()
+                else -> throw IllegalArgumentException("Unexpected char: $ch")
+            }
+        }
+
+        private fun parseObject(): Map<String, Any?> {
+            expect('{')
+            skipWhitespace()
+            val result = LinkedHashMap<String, Any?>()
+            if (peek() == '}') {
+                pos++
+                return result
+            }
+            while (true) {
+                skipWhitespace()
+                if (peek() != '"') throw IllegalArgumentException("Expected object key")
+                val key = parseString()
+                skipWhitespace()
+                expect(':')
+                val value = parseValue()
+                result[key] = value
+                skipWhitespace()
+                when (peek()) {
+                    ',' -> pos++
+                    '}' -> {
+                        pos++
+                        return result
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or '}'")
+                }
+            }
+        }
+
+        private fun parseArray(): List<Any?> {
+            expect('[')
+            skipWhitespace()
+            val list = mutableListOf<Any?>()
+            if (peek() == ']') {
+                pos++
+                return list
+            }
+            while (true) {
+                list.add(parseValue())
+                skipWhitespace()
+                when (peek()) {
+                    ',' -> pos++
+                    ']' -> {
+                        pos++
+                        return list
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or ']'")
+                }
+            }
+        }
+
+        private fun parseString(): String {
+            expect('"')
+            val sb = StringBuilder()
+            while (pos < src.length) {
+                val ch = src[pos++]
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (pos >= src.length) throw IllegalArgumentException("Unterminated escape")
+                        when (val esc = src[pos++]) {
+                            '"' -> sb.append('"')
+                            '\\' -> sb.append('\\')
+                            '/' -> sb.append('/')
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                if (pos + 4 > src.length) throw IllegalArgumentException("Bad unicode")
+                                val hex = src.substring(pos, pos + 4)
+                                val code = hex.toIntOrNull(16)
+                                    ?: throw IllegalArgumentException("Bad unicode hex")
+                                sb.append(code.toChar())
+                                pos += 4
+                            }
+                            else -> throw IllegalArgumentException("Invalid escape: $esc")
+                        }
+                    }
+                    else -> {
+                        if (ch.code < 0x20) throw IllegalArgumentException("Unescaped control char")
+                        sb.append(ch)
+                    }
+                }
+            }
+            throw IllegalArgumentException("Unterminated string")
+        }
+
+        private fun parseBoolean(): Boolean {
+            return if (src.startsWith("true", pos)) {
+                pos += 4
+                true
+            } else if (src.startsWith("false", pos)) {
+                pos += 5
+                false
+            } else {
+                throw IllegalArgumentException("Invalid boolean")
+            }
+        }
+
+        private fun parseNull(): Any? {
+            if (src.startsWith("null", pos)) {
+                pos += 4
+                return null
+            }
+            throw IllegalArgumentException("Invalid null")
+        }
+
+        private fun parseNumber(): Number {
+            val start = pos
+            if (peek() == '-') pos++
+            if (pos >= src.length || src[pos] !in '0'..'9') {
+                throw IllegalArgumentException("Invalid number")
+            }
+            if (src[pos] == '0') {
+                pos++
+            } else {
+                while (pos < src.length && src[pos] in '0'..'9') pos++
+            }
+            var isFloat = false
+            if (pos < src.length && src[pos] == '.') {
+                isFloat = true
+                pos++
+                if (pos >= src.length || src[pos] !in '0'..'9') {
+                    throw IllegalArgumentException("Invalid fraction")
+                }
+                while (pos < src.length && src[pos] in '0'..'9') pos++
+            }
+            if (pos < src.length && (src[pos] == 'e' || src[pos] == 'E')) {
+                isFloat = true
+                pos++
+                if (pos < src.length && (src[pos] == '+' || src[pos] == '-')) pos++
+                if (pos >= src.length || src[pos] !in '0'..'9') {
+                    throw IllegalArgumentException("Invalid exponent")
+                }
+                while (pos < src.length && src[pos] in '0'..'9') pos++
+            }
+            val token = src.substring(start, pos)
+            return if (isFloat) {
+                token.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid double")
+            } else {
+                token.toLongOrNull() ?: token.toDoubleOrNull()
+                    ?: throw IllegalArgumentException("Invalid integer")
+            }
+        }
+
+        private fun skipWhitespace() {
+            while (pos < src.length && src[pos].isWhitespace()) pos++
+        }
+
+        private fun peek(): Char = if (pos < src.length) src[pos] else '\u0000'
+
+        private fun expect(c: Char) {
+            if (pos >= src.length || src[pos] != c) {
+                throw IllegalArgumentException("Expected '$c'")
+            }
+            pos++
+        }
+    }
+}

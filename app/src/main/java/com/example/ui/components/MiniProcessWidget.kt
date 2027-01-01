@@ -1,0 +1,715 @@
+package com.example.ui.components
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.WarningAmber
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
+import androidx.compose.material3.Icon
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.browser.MiniProcessWidgetState
+import com.example.browser.ProcessWidgetDisplayMode
+import com.example.ui.design.TsRadius
+
+/**
+ * Integrated Mini Process Widget rendered directly inside its Bottom Navigation cell.
+ * Strictly stays inside its allocated slot, never widens the navigation bar, and never
+ * merges unrelated jobs into a misleading progress percentage.
+ */
+@Composable
+fun MiniProcessWidget(
+    state: MiniProcessWidgetState,
+    displayMode: ProcessWidgetDisplayMode = ProcessWidgetDisplayMode.STANDARD,
+    animationsEnabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val successColor = MaterialTheme.colorScheme.secondary
+    val warningColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
+    val containerColor = when (state) {
+        MiniProcessWidgetState.Idle -> Color.Transparent
+        is MiniProcessWidgetState.Running -> accent.copy(alpha = 0.14f)
+        is MiniProcessWidgetState.Completed -> successColor.copy(alpha = 0.14f)
+        is MiniProcessWidgetState.Warning -> if (state.isError) {
+            errorColor.copy(alpha = 0.14f)
+        } else {
+            warningColor.copy(alpha = 0.14f)
+        }
+    }
+    val borderStroke = when (state) {
+        MiniProcessWidgetState.Idle -> null
+        is MiniProcessWidgetState.Running -> BorderStroke(0.8.dp, accent.copy(alpha = 0.42f))
+        is MiniProcessWidgetState.Completed -> BorderStroke(0.8.dp, successColor.copy(alpha = 0.45f))
+        is MiniProcessWidgetState.Warning -> BorderStroke(
+            0.8.dp,
+            (if (state.isError) errorColor else warningColor).copy(alpha = 0.45f),
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(TsRadius.chip),
+        color = containerColor,
+        border = borderStroke,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = if (displayMode == ProcessWidgetDisplayMode.EXPANDED) 1.dp else 2.dp,
+                vertical = if (displayMode == ProcessWidgetDisplayMode.EXPANDED) 0.dp else 2.dp,
+            )
+            .clipToBounds()
+            .testTag("mini_process_widget_${displayMode.id}"),
+    ) {
+        when (displayMode) {
+            ProcessWidgetDisplayMode.COMPACT -> CompactMiniWidgetContent(
+                state = state,
+                animationsEnabled = animationsEnabled,
+            )
+            ProcessWidgetDisplayMode.STANDARD -> StandardMiniWidgetContent(
+                state = state,
+                animationsEnabled = animationsEnabled,
+            )
+            ProcessWidgetDisplayMode.EXPANDED -> ExpandedMiniWidgetContent(
+                state = state,
+                animationsEnabled = animationsEnabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactMiniWidgetContent(
+    state: MiniProcessWidgetState,
+    animationsEnabled: Boolean,
+) {
+    val successColor = MaterialTheme.colorScheme.secondary
+    val warningColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 3.dp, vertical = 5.dp),
+    ) {
+        when (state) {
+            MiniProcessWidgetState.Idle -> Icon(
+                imageVector = Icons.Rounded.Sync,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .size(21.dp)
+                    .testTag("pc_widget_state_idle"),
+            )
+
+            is MiniProcessWidgetState.Running -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.testTag("pc_widget_state_running"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (state.progressPercent != null) {
+                        CircularProgressIndicator(
+                            progress = { (state.progressPercent.coerceIn(0, 100)) / 100f },
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                            strokeCap = StrokeCap.Round,
+                        )
+                    } else if (animationsEnabled) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .testTag("pc_widget_indeterminate"),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                            strokeCap = StrokeCap.Round,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    if (state.activeCount > 1) {
+                        MiniCountBadge(
+                            count = state.activeCount,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 7.dp, y = (-5).dp),
+                        )
+                    }
+                }
+                if (state.progressPercent != null) {
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "${state.progressPercent}%",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                        modifier = Modifier.testTag("pc_widget_percent"),
+                    )
+                }
+            }
+
+            is MiniProcessWidgetState.Completed -> Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = successColor,
+                modifier = Modifier
+                    .size(20.dp)
+                    .testTag("pc_widget_state_completed"),
+            )
+
+            is MiniProcessWidgetState.Warning -> {
+                val color = if (state.isError) errorColor else warningColor
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (state.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .testTag(if (state.isError) "pc_widget_state_error" else "pc_widget_state_warning"),
+                    )
+                    MiniDot(
+                        color = color,
+                        tag = if (state.isError) "pc_nav_badge_error" else "pc_nav_badge_warning",
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 3.dp, y = (-2).dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StandardMiniWidgetContent(
+    state: MiniProcessWidgetState,
+    animationsEnabled: Boolean,
+) {
+    val successColor = MaterialTheme.colorScheme.secondary
+    val warningColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        when (state) {
+            MiniProcessWidgetState.Idle -> Icon(
+                imageVector = Icons.Rounded.Sync,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .size(21.dp)
+                    .testTag("pc_widget_state_idle"),
+            )
+
+            is MiniProcessWidgetState.Running -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pc_widget_state_running"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        if (state.activeCount > 1) {
+                            MiniCountBadge(
+                                count = state.activeCount,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 6.dp, y = (-5).dp),
+                            )
+                        }
+                    }
+                    if (state.progressPercent != null) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${state.progressPercent}%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier.testTag("pc_widget_percent"),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                MiniProgressBar(
+                    progressPercent = state.progressPercent,
+                    animationsEnabled = animationsEnabled,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                )
+            }
+
+            is MiniProcessWidgetState.Completed -> {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = successColor,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .testTag("pc_widget_state_completed"),
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                LinearProgressIndicator(
+                    progress = { 1f },
+                    color = successColor,
+                    trackColor = successColor.copy(alpha = 0.2f),
+                    strokeCap = StrokeCap.Round,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 3.dp)
+                        .height(3.dp),
+                )
+            }
+
+            is MiniProcessWidgetState.Warning -> {
+                val color = if (state.isError) errorColor else warningColor
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (state.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier
+                            .size(17.dp)
+                            .testTag(if (state.isError) "pc_widget_state_error" else "pc_widget_state_warning"),
+                    )
+                    MiniDot(
+                        color = color,
+                        tag = if (state.isError) "pc_nav_badge_error" else "pc_nav_badge_warning",
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 4.dp, y = (-2).dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(TsRadius.pill))
+                        .background(color.copy(alpha = 0.65f)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandedMiniWidgetContent(
+    state: MiniProcessWidgetState,
+    animationsEnabled: Boolean,
+) {
+    val successColor = MaterialTheme.colorScheme.secondary
+    val warningColor = MaterialTheme.colorScheme.tertiary
+    val errorColor = MaterialTheme.colorScheme.error
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 1.dp),
+    ) {
+        when (state) {
+            MiniProcessWidgetState.Idle -> {
+                Icon(
+                    imageVector = Icons.Rounded.Sync,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .testTag("pc_widget_state_idle"),
+                )
+                Text(
+                    text = stringResource(R.string.nav_action_process_center).substringBefore(" "),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 8.sp,
+                        lineHeight = 9.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            is MiniProcessWidgetState.Running -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pc_widget_state_running"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(11.dp),
+                        )
+                        if (state.activeCount > 1) {
+                            MiniCountBadge(
+                                count = state.activeCount,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 5.dp, y = (-4).dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = state.jobName,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.sp,
+                            lineHeight = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            lineHeightStyle = LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                            ),
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pc_widget_job_name"),
+                    )
+                }
+                Spacer(modifier = Modifier.height(1.dp))
+                MiniProgressBar(
+                    progressPercent = state.progressPercent,
+                    animationsEnabled = animationsEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val footerText = buildString {
+                    if (state.progressPercent != null) {
+                        append("${state.progressPercent}%")
+                    }
+                    if (state.totalItems > 0) {
+                        if (isNotEmpty()) append(" ")
+                        append("${state.completedItems}/${state.totalItems}")
+                    }
+                }
+                if (footerText.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Text(
+                        text = footerText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 7.5.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = FontWeight.Medium,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            lineHeightStyle = LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                            ),
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("pc_widget_expanded_meta"),
+                    )
+                }
+            }
+
+            is MiniProcessWidgetState.Completed -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pc_widget_state_completed"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = successColor,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = "Done",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = successColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                LinearProgressIndicator(
+                    progress = { 1f },
+                    color = successColor,
+                    trackColor = successColor.copy(alpha = 0.2f),
+                    strokeCap = StrokeCap.Round,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                )
+            }
+
+            is MiniProcessWidgetState.Warning -> {
+                val color = if (state.isError) errorColor else warningColor
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(if (state.isError) "pc_widget_state_error" else "pc_widget_state_warning"),
+                ) {
+                    Icon(
+                        imageVector = if (state.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = if (state.isError) "Err" else "Warn",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = color,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(TsRadius.pill))
+                        .background(color.copy(alpha = 0.65f)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniProgressBar(
+    progressPercent: Int?,
+    animationsEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (progressPercent != null) {
+        LinearProgressIndicator(
+            progress = { (progressPercent.coerceIn(0, 100)) / 100f },
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+            strokeCap = StrokeCap.Round,
+            modifier = modifier
+                .height(3.dp)
+                .testTag("pc_widget_progress_bar"),
+        )
+    } else if (animationsEnabled) {
+        LinearProgressIndicator(
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
+            strokeCap = StrokeCap.Round,
+            modifier = modifier
+                .height(3.dp)
+                .testTag("pc_widget_indeterminate"),
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .height(3.dp)
+                .clip(RoundedCornerShape(TsRadius.pill))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                .testTag("pc_widget_indeterminate"),
+        )
+    }
+}
+
+@Composable
+private fun MiniCountBadge(
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    val badgeText = if (count > 9) "9+" else count.toString()
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.background),
+        modifier = modifier.testTag("pc_nav_badge_count"),
+    ) {
+        Text(
+            text = badgeText,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 7.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 8.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
+            ),
+            color = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp),
+        )
+    }
+}
+
+@Composable
+private fun MiniDot(
+    color: Color,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(7.dp)
+            .background(MaterialTheme.colorScheme.background, CircleShape)
+            .padding(1.dp)
+            .background(color, CircleShape)
+            .testTag(tag),
+    )
+}
+
+/**
+ * Renders the current TrueSeekr menu logo and animates its open/closed state.
+ */
+@Composable
+fun TrueSeekrAppIconNavBadge(
+    size: Dp = 24.dp,
+    modifier: Modifier = Modifier,
+    isMenuOpen: Boolean = false,
+) {
+    val menuOpenProgress by animateFloatAsState(
+        targetValue = if (isMenuOpen) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "menu_logo_open_close",
+    )
+
+    Surface(
+        shape = RoundedCornerShape(TsRadius.chip),
+        color = Color.Black,
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                rotationZ = menuOpenProgress * 18f
+                val scale = 1f + menuOpenProgress * 0.07f
+                scaleX = scale
+                scaleY = scale
+            }
+            .testTag("trueseekr_app_icon_badge"),
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.newlogo),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(TsRadius.chip)),
+        )
+    }
+}
+
+@Composable
+fun miniProcessWidgetSemanticsSuffix(state: MiniProcessWidgetState): String = when (state) {
+    MiniProcessWidgetState.Idle -> ", ${stringResource(R.string.pc_widget_status_idle)}"
+    is MiniProcessWidgetState.Running -> {
+        val core = if (state.progressPercent != null) {
+            stringResource(R.string.pc_widget_status_running, state.jobName, state.progressPercent)
+        } else {
+            stringResource(R.string.pc_widget_status_indeterminate, state.jobName)
+        }
+        val extra = if (state.activeCount > 1) {
+            ", ${stringResource(R.string.pc_badge_active_multi, state.activeCount)}"
+        } else {
+            ""
+        }
+        ", $core$extra"
+    }
+    is MiniProcessWidgetState.Completed ->
+        ", ${stringResource(R.string.pc_widget_status_completed, state.jobName)}"
+    is MiniProcessWidgetState.Warning ->
+        ", ${stringResource(if (state.isError) R.string.pc_widget_status_error else R.string.pc_widget_status_warning)}"
+}

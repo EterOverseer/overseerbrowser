@@ -1,0 +1,3008 @@
+package com.example.ui.components
+
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import com.example.ui.design.TsAnimatedVisibility as AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Cookie
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MotionPhotosOff
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewQuilt
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import com.example.ui.design.TsCircularProgressIndicator as CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.example.ui.design.TsLinearProgressIndicator as LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.design.LocalReducedMotion
+import kotlin.math.min
+import kotlin.math.roundToInt
+import com.example.R
+import com.example.browser.AdFilterListUi
+import com.example.browser.AdFilterUiState
+import com.example.browser.FilterRulesSectionState
+import com.example.browser.SearchEngine
+import com.example.data.db.CustomBlockRuleEntity
+import com.example.data.prefs.BrowserSettingsState
+import com.example.manga.DirectoryAccessStatus
+import com.example.manga.DirectoryHealthSnapshot
+import com.example.manga.SafLibrarySaver
+import com.example.manga.SystemDirectoryRoleStatus
+import com.example.manga.formatBytes
+import com.example.ui.theme.ThemeAccentPreset
+import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.resolveColors
+import com.example.ui.design.ThemePreviewCard
+import com.example.ui.design.TsCard
+import com.example.ui.design.TsRadius
+import io.github.edsuns.adfilter.DownloadState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val SettingsCardRadius = 20.dp
+
+@Immutable
+private data class SettingsPalette(
+    val background: Color,
+    val card: Color,
+    val cardElevated: Color,
+    val border: Color,
+    val accent: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val green: Color,
+    val red: Color,
+    val onAccent: Color,
+)
+
+@Composable
+private fun rememberSettingsPalette(isDark: Boolean): SettingsPalette {
+    val scheme = MaterialTheme.colorScheme
+    return remember(isDark, scheme) {
+        // Both light and dark now derive from the active MaterialTheme (which is driven by
+        // ThemeMode + ThemeAccentPreset set in TrueSeekrBrowserTheme).
+        SettingsPalette(
+            background  = scheme.background,
+            card        = scheme.surfaceContainer,
+            cardElevated = scheme.surfaceContainerHigh,
+            border      = scheme.outlineVariant,
+            accent      = scheme.primary,
+            textPrimary = scheme.onBackground,
+            textSecondary = scheme.onSurfaceVariant,
+            green       = scheme.secondary,
+            red         = scheme.error,
+            onAccent    = scheme.onPrimary,
+        )
+    }
+}
+
+private enum class SettingsCategory {
+    GENERAL,
+    APPEARANCE,
+    PRIVACY,
+    MANGA,
+    EXTENSION,
+    DATA,
+}
+
+@Composable
+internal fun RedesignedSettingsScreen(
+    settings: BrowserSettingsState,
+    adFilterState: AdFilterUiState,
+    customBlockRules: List<CustomBlockRuleEntity>,
+    onSaveHomepage: (String) -> Unit,
+    onSelectSearchEngine: (SearchEngine) -> Unit,
+    onToggleGlobalAdBlock: (Boolean) -> Unit,
+    onToggleFilterList: (String, Boolean) -> Unit,
+    onUpdateAllFilters: () -> Unit,
+    onDownloadFilterList: (String) -> Unit,
+    onAddFilterUrl: (String) -> Boolean,
+    onRemoveFilterList: (String) -> Unit,
+    onRemoveCustomBlockRule: (Long) -> Unit,
+    onTogglePopupBlocker: (Boolean) -> Unit,
+    onToggleDarkTheme: (Boolean) -> Unit,
+    onToggleConfirmBeforeExitingGroup: (Boolean) -> Unit,
+    onSelectTabsPanelSide: (String) -> Unit = {},
+    onOpenCustomLayout: () -> Unit,
+    onOpenCustomDesign: () -> Unit,
+    onOpenMenuIconSettings: () -> Unit = {},
+    onOpenMangaLibrary: () -> Unit = {},
+    directoryHealth: DirectoryHealthSnapshot?,
+    onChooseMangaLibraryFolder: () -> Unit,
+    onChooseConverterOutputFolder: () -> Unit,
+    onChooseExcluderMangaFolder: () -> Unit,
+    onOpenInitialSetup: () -> Unit,
+    backupBindings: BackupSectionBindings? = null,
+    onClearHistory: () -> Unit,
+    onClearCache: () -> Unit,
+    onClearCookies: () -> Unit,
+    onClearAllData: () -> Unit,
+    onDismiss: () -> Unit,
+    onOpenProcessCenter: () -> Unit = {},
+    onToggleProcessCenterEnabled: (Boolean) -> Unit = {},
+    onToggleProcessCenterIdleCapsule: (Boolean) -> Unit = {},
+    onToggleProcessCenterGlassStyle: (Boolean) -> Unit = {},
+    onToggleProcessCenterCompactRows: (Boolean) -> Unit = {},
+    onToggleProcessCenterAutoCollapse: (Boolean) -> Unit = {},
+    onToggleProcessCenterCompletedCount: (Boolean) -> Unit = {},
+    onToggleProcessCenterAnimations: (Boolean) -> Unit = {},
+    onSetProcessCenterRetentionDays: (Int) -> Unit = {},
+    onOpenEnhancementCenter: () -> Unit = {},
+    blockingLogEntries: List<com.example.browser.SanitizedBlockLogEntry> = emptyList(),
+    onSelectProtectionMode: (com.example.browser.AdBlockProtectionMode) -> Unit = {},
+    onSelectFilterUpdateFrequency: (com.example.browser.FilterUpdateFrequency) -> Unit = {},
+    onToggleCosmeticFiltering: (Boolean) -> Unit = {},
+    onToggleTrackingProtection: (Boolean) -> Unit = {},
+    onToggleRedirectBlocking: (Boolean) -> Unit = {},
+    onToggleExternalAppBlocking: (Boolean) -> Unit = {},
+    onClearBlockingLog: () -> Unit = {},
+    onToggleMediaAutoDetect: (Boolean) -> Unit = {},
+    onToggleMediaBackgroundPlay: (Boolean) -> Unit = {},
+    onToggleMediaMiniControls: (Boolean) -> Unit = {},
+    onSelectThemeMode: (com.example.ui.theme.ThemeMode) -> Unit = {},
+    onSelectThemeAccentPreset: (com.example.ui.theme.ThemeAccentPreset) -> Unit = {},
+    onToggleReducedMotion: (Boolean) -> Unit = {},
+) {
+    val context = LocalContext.current
+    val palette = rememberSettingsPalette(settings.darkThemeEnabled)
+
+    var activeCategory by remember { mutableStateOf<SettingsCategory?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var homepageText by remember(settings.homepageUrl) { mutableStateOf(settings.homepageUrl) }
+    var customFilterUrl by remember { mutableStateOf("") }
+    var filterRulesSectionState by remember { mutableStateOf(FilterRulesSectionState(isExpanded = false)) }
+    var confirmClearAll by remember { mutableStateOf(false) }
+    var cacheRefreshToken by remember { mutableIntStateOf(0) }
+    val filterDateFormatter = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
+    val reducedMotion = LocalReducedMotion.current
+    val density = LocalDensity.current
+
+    val enabledFilterCount = remember(adFilterState.filters) { adFilterState.filters.count { it.isEnabled } }
+    val readyDirectoryCount = remember(directoryHealth) {
+        listOfNotNull(
+            directoryHealth?.mangaFolder,
+            directoryHealth?.cbzConverterPath,
+            directoryHealth?.excluderManga,
+        ).count { it.accessStatus == DirectoryAccessStatus.ACCESS_GRANTED }
+    }
+    val allMangaReady = directoryHealth != null && readyDirectoryCount == 3
+
+    val cacheSizeBytes by produceState<Long?>(initialValue = null, key1 = cacheRefreshToken) {
+        value = withContext(Dispatchers.IO) {
+            computeAppCacheSizeBytes(context)
+        }
+    }
+
+    val isPanelOpen = activeCategory != null
+
+    BackHandler {
+        if (activeCategory != null) activeCategory = null else onDismiss()
+    }
+
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            containerColor = palette.card,
+            title = {
+                Text(
+                    text = stringResource(R.string.confirm_clear_title),
+                    color = palette.textPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.confirm_clear_all_msg),
+                    color = palette.textSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearAll = false
+                        onClearAllData()
+                        cacheRefreshToken++
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_confirm),
+                        color = palette.red,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearAll = false }) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = palette.textSecondary,
+                    )
+                }
+            },
+        )
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "settings_hud_rings")
+    val ringRotationSlow by if (!reducedMotion) {
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 70_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "hud_ring_70s",
+        )
+    } else {
+        remember { mutableStateOf(0f) }
+    }
+    val ringRotationFast by if (!reducedMotion) {
+        infiniteTransition.animateFloat(
+            initialValue = 360f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 46_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "hud_ring_46s",
+        )
+    } else {
+        remember { mutableStateOf(0f) }
+    }
+
+    Surface(
+        color = palette.background,
+        contentColor = palette.textPrimary,
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding()
+            .testTag("settings_screen_root"),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = {
+                        if (searchQuery.isNotBlank()) searchQuery = ""
+                        else if (activeCategory != null) activeCategory = null
+                        else onDismiss()
+                    },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("settings_back_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = palette.textPrimary,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    Text(
+                        text = if (activeCategory != null && searchQuery.isBlank()) {
+                            settingsCategoryTitle(activeCategory!!)
+                        } else {
+                            stringResource(R.string.settings_title)
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (activeCategory != null && searchQuery.isBlank()) {
+                            stringResource(R.string.settings_title)
+                        } else {
+                            stringResource(R.string.settings_subtitle_brand)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = palette.card,
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.padding(end = 6.dp),
+                ) {
+                    Text(
+                        text = if (settings.darkThemeEnabled) {
+                            stringResource(R.string.settings_theme_dark_label)
+                        } else {
+                            stringResource(R.string.settings_theme_light_label)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
+            if (activeCategory == null || searchQuery.isNotBlank()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.settings_search_hint),
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = palette.accent,
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.settings_search_clear_cd),
+                                    tint = palette.textSecondary,
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(SettingsCardRadius),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = palette.card,
+                        unfocusedContainerColor = palette.card,
+                        focusedBorderColor = palette.accent,
+                        unfocusedBorderColor = palette.border,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary,
+                        cursorColor = palette.accent,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .testTag("settings_search_input"),
+                )
+            }
+
+            AnimatedContent(
+                targetState = if (searchQuery.isNotBlank()) "search" else (activeCategory?.name ?: "home"),
+                transitionSpec = {
+                    if (reducedMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                    }
+                },
+                label = "settings_navigation",
+                modifier = Modifier.weight(1f),
+            ) { screenKey ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (screenKey) {
+                        "home" -> {
+                            SettingsStatusOverviewCard(
+                                palette = palette,
+                                adBlockEnabled = settings.globalAdBlockEnabled,
+                                enabledFilterCount = enabledFilterCount,
+                                readyDirectoryCount = readyDirectoryCount,
+                                allMangaReady = allMangaReady,
+                                cacheSizeBytes = cacheSizeBytes,
+                                onPrivacyClick = { activeCategory = SettingsCategory.PRIVACY },
+                                onMangaClick = { activeCategory = SettingsCategory.MANGA },
+                                onDataClick = { activeCategory = SettingsCategory.DATA },
+                            )
+                            SettingsCategoryCard(
+                                palette = palette,
+                                icon = Icons.Rounded.Tune,
+                                iconTint = palette.accent,
+                                title = stringResource(R.string.settings_cat_general_title),
+                                subtitle = stringResource(R.string.settings_cat_general_desc),
+                                badgeText = settings.searchEngine.label,
+                                badgeColor = palette.accent,
+                                testTag = "settings_cat_general",
+                                onClick = { activeCategory = SettingsCategory.GENERAL },
+                            )
+                            SettingsCategoryCard(
+                                palette = palette,
+                                icon = Icons.Rounded.Palette,
+                                iconTint = palette.accent,
+                                title = stringResource(R.string.settings_cat_appearance_title),
+                                subtitle = stringResource(R.string.settings_cat_appearance_desc),
+                                badgeText = settings.menuStyle.id,
+                                badgeColor = palette.textSecondary,
+                                testTag = "settings_cat_appearance",
+                                onClick = { activeCategory = SettingsCategory.APPEARANCE },
+                            )
+                            SettingsCategoryCard(
+                                palette = palette,
+                                icon = Icons.Rounded.Shield,
+                                iconTint = if (settings.globalAdBlockEnabled) palette.green else palette.textSecondary,
+                                title = stringResource(R.string.settings_cat_privacy_title),
+                                subtitle = stringResource(R.string.settings_cat_privacy_desc),
+                                badgeText = if (settings.globalAdBlockEnabled) {
+                                    stringResource(R.string.settings_status_adblock_on, enabledFilterCount)
+                                } else {
+                                    stringResource(R.string.settings_status_adblock_off)
+                                },
+                                badgeColor = if (settings.globalAdBlockEnabled) palette.green else palette.textSecondary,
+                                testTag = "settings_cat_privacy",
+                                onClick = { activeCategory = SettingsCategory.PRIVACY },
+                            )
+                            SettingsCategoryCard(
+                                palette = palette,
+                                icon = Icons.Rounded.LibraryBooks,
+                                iconTint = if (allMangaReady) palette.green else palette.red,
+                                title = stringResource(R.string.settings_cat_manga_title),
+                                subtitle = stringResource(R.string.settings_cat_manga_desc),
+                                badgeText = if (allMangaReady) {
+                                    stringResource(R.string.settings_status_manga_ready, readyDirectoryCount)
+                                } else {
+                                    stringResource(R.string.settings_status_manga_attention, readyDirectoryCount)
+                                },
+                                badgeColor = if (allMangaReady) palette.green else palette.red,
+                                testTag = "settings_cat_manga",
+                                onClick = { activeCategory = SettingsCategory.MANGA },
+                            )
+                            SettingsCategoryCard(
+                                palette = palette,
+                                icon = Icons.Rounded.Extension,
+                                iconTint = palette.accent,
+                                title = "Overseer Extension",
+                                subtitle = "เครื่องมือเสริมและระบบเพิ่มประสิทธิภาพ",
+                                badgeText = "1",
+                                badgeColor = palette.accent,
+                                testTag = "settings_cat_extension",
+                                onClick = { activeCategory = SettingsCategory.EXTENSION },
+                            )
+                            SettingsCategoryCard(
+                                palette = palette,
+                                icon = Icons.Rounded.Backup,
+                                iconTint = palette.accent,
+                                title = stringResource(R.string.settings_cat_data_title),
+                                subtitle = stringResource(R.string.settings_cat_data_desc),
+                                badgeText = cacheSizeBytes?.let { formatBytes(it) } ?: "…",
+                                badgeColor = palette.textSecondary,
+                                testTag = "settings_cat_data",
+                                onClick = { activeCategory = SettingsCategory.DATA },
+                            )
+                        }
+                        "search" -> {
+                            SettingsSearchResultsContent(
+                                query = searchQuery,
+                                palette = palette,
+                                settings = settings,
+                                adFilterState = adFilterState,
+                                customBlockRules = customBlockRules,
+                                directoryHealth = directoryHealth,
+                                cacheSizeBytes = cacheSizeBytes,
+                                homepageText = homepageText,
+                                onHomepageTextChange = { homepageText = it },
+                                onSaveHomepage = onSaveHomepage,
+                                onSelectSearchEngine = onSelectSearchEngine,
+                                onToggleDarkTheme = onToggleDarkTheme,
+                                onToggleConfirmBeforeExitingGroup = onToggleConfirmBeforeExitingGroup,
+                                onSelectTabsPanelSide = onSelectTabsPanelSide,
+                                onOpenCustomLayout = onOpenCustomLayout,
+                                onOpenCustomDesign = onOpenCustomDesign,
+                                onToggleGlobalAdBlock = onToggleGlobalAdBlock,
+                                onTogglePopupBlocker = onTogglePopupBlocker,
+                                onChooseMangaLibraryFolder = onChooseMangaLibraryFolder,
+                                onChooseConverterOutputFolder = onChooseConverterOutputFolder,
+                                onChooseExcluderMangaFolder = onChooseExcluderMangaFolder,
+                                onOpenInitialSetup = onOpenInitialSetup,
+                                backupBindings = backupBindings,
+                                onClearHistory = onClearHistory,
+                                onClearCache = {
+                                    onClearCache()
+                                    cacheRefreshToken++
+                                },
+                                onClearCookies = onClearCookies,
+                                onRequestClearAll = { confirmClearAll = true },
+                                onJumpToCategory = { category ->
+                                    searchQuery = ""
+                                    activeCategory = category
+                                },
+                                onOpenEnhancementCenter = onOpenEnhancementCenter,
+                            )
+                        }
+                        SettingsCategory.GENERAL.name -> {
+                            SettingsGeneralSection(
+                                palette = palette,
+                                settings = settings,
+                                homepageText = homepageText,
+                                onHomepageTextChange = { homepageText = it },
+                                onSaveHomepage = onSaveHomepage,
+                                onSelectSearchEngine = onSelectSearchEngine,
+                                onToggleDarkTheme = onToggleDarkTheme,
+                                onSelectThemeMode = onSelectThemeMode,
+                                onSelectThemeAccentPreset = onSelectThemeAccentPreset,
+                                onToggleReducedMotion = onToggleReducedMotion,
+                            )
+                        }
+                        SettingsCategory.APPEARANCE.name -> {
+                            SettingsAppearanceSection(
+                                palette = palette,
+                                settings = settings,
+                                onToggleConfirmBeforeExitingGroup = onToggleConfirmBeforeExitingGroup,
+                                onSelectTabsPanelSide = onSelectTabsPanelSide,
+                                onOpenCustomLayout = onOpenCustomLayout,
+                                onOpenCustomDesign = onOpenCustomDesign,
+                                onOpenMenuIconSettings = onOpenMenuIconSettings,
+                                onOpenProcessCenter = onOpenProcessCenter,
+                                onToggleProcessCenterEnabled = onToggleProcessCenterEnabled,
+                                onToggleProcessCenterIdleCapsule = onToggleProcessCenterIdleCapsule,
+                                onToggleProcessCenterGlassStyle = onToggleProcessCenterGlassStyle,
+                                onToggleProcessCenterCompactRows = onToggleProcessCenterCompactRows,
+                                onToggleProcessCenterAutoCollapse = onToggleProcessCenterAutoCollapse,
+                                onToggleProcessCenterCompletedCount = onToggleProcessCenterCompletedCount,
+                                onToggleProcessCenterAnimations = onToggleProcessCenterAnimations,
+                                onSetProcessCenterRetentionDays = onSetProcessCenterRetentionDays,
+                            )
+                        }
+                        SettingsCategory.PRIVACY.name -> {
+                            SettingsPrivacySection(
+                                palette = palette,
+                                settings = settings,
+                                adFilterState = adFilterState,
+                                customBlockRules = customBlockRules,
+                                customFilterUrl = customFilterUrl,
+                                onCustomFilterUrlChange = { customFilterUrl = it },
+                                filterRulesSectionState = filterRulesSectionState,
+                                onToggleFilterRulesExpanded = {
+                                    filterRulesSectionState = filterRulesSectionState.toggled()
+                                },
+                                filterDateFormatter = filterDateFormatter,
+                                onToggleGlobalAdBlock = onToggleGlobalAdBlock,
+                                onTogglePopupBlocker = onTogglePopupBlocker,
+                                onToggleFilterList = onToggleFilterList,
+                                onUpdateAllFilters = onUpdateAllFilters,
+                                onDownloadFilterList = onDownloadFilterList,
+                                onAddFilterUrl = onAddFilterUrl,
+                                onRemoveFilterList = onRemoveFilterList,
+                                onRemoveCustomBlockRule = onRemoveCustomBlockRule,
+                                blockingLogEntries = blockingLogEntries,
+                                onSelectProtectionMode = onSelectProtectionMode,
+                                onSelectFilterUpdateFrequency = onSelectFilterUpdateFrequency,
+                                onToggleCosmeticFiltering = onToggleCosmeticFiltering,
+                                onToggleTrackingProtection = onToggleTrackingProtection,
+                                onToggleRedirectBlocking = onToggleRedirectBlocking,
+                                onToggleExternalAppBlocking = onToggleExternalAppBlocking,
+                                onClearBlockingLog = onClearBlockingLog,
+                                onToggleMediaAutoDetect = onToggleMediaAutoDetect,
+                                onToggleMediaBackgroundPlay = onToggleMediaBackgroundPlay,
+                                onToggleMediaMiniControls = onToggleMediaMiniControls,
+                            )
+                        }
+                        SettingsCategory.MANGA.name -> {
+                            SettingsMangaSection(
+                                context = context,
+                                palette = palette,
+                                settings = settings,
+                                directoryHealth = directoryHealth,
+                                onChooseMangaLibraryFolder = onChooseMangaLibraryFolder,
+                                onChooseConverterOutputFolder = onChooseConverterOutputFolder,
+                                onChooseExcluderMangaFolder = onChooseExcluderMangaFolder,
+                                onOpenInitialSetup = onOpenInitialSetup,
+                                onOpenEnhancementCenter = onOpenEnhancementCenter,
+                                onOpenMangaLibrary = onOpenMangaLibrary,
+                            )
+                        }
+                        SettingsCategory.EXTENSION.name -> {
+                            SettingsExtensionSection(
+                                palette = palette,
+                                onOpenEnhancementCenter = onOpenEnhancementCenter,
+                            )
+                        }
+                        SettingsCategory.DATA.name -> {
+                            SettingsDataSection(
+                                palette = palette,
+                                cacheSizeBytes = cacheSizeBytes,
+                                backupBindings = backupBindings,
+                                onClearHistory = onClearHistory,
+                                onClearCache = {
+                                    onClearCache()
+                                    cacheRefreshToken++
+                                },
+                                onClearCookies = onClearCookies,
+                                onClearAllDataConfirmed = {
+                                    onClearAllData()
+                                    cacheRefreshToken++
+                                },
+                                onOpenClearAllDialogFallback = { confirmClearAll = true },
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+        }
+    }
+
+}
+
+@Composable
+private fun SettingsStatusOverviewCard(
+    palette: SettingsPalette,
+    adBlockEnabled: Boolean,
+    enabledFilterCount: Int,
+    readyDirectoryCount: Int,
+    allMangaReady: Boolean,
+    cacheSizeBytes: Long?,
+    onPrivacyClick: () -> Unit,
+    onMangaClick: () -> Unit,
+    onDataClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(SettingsCardRadius),
+        color = palette.card,
+        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.28f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_status_overview_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_status_overview_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textSecondary,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatusTile(
+                    label = stringResource(R.string.settings_cat_privacy_title).substringBefore("และ"),
+                    value = if (adBlockEnabled) {
+                        stringResource(R.string.settings_status_adblock_on, enabledFilterCount)
+                    } else {
+                        stringResource(R.string.settings_status_adblock_off)
+                    },
+                    valueColor = if (adBlockEnabled) palette.green else palette.textSecondary,
+                    palette = palette,
+                    onClick = onPrivacyClick,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusTile(
+                    label = "SAF",
+                    value = if (allMangaReady) {
+                        stringResource(R.string.settings_status_manga_ready, readyDirectoryCount)
+                    } else {
+                        "$readyDirectoryCount/3"
+                    },
+                    valueColor = if (allMangaReady) palette.green else palette.red,
+                    palette = palette,
+                    onClick = onMangaClick,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusTile(
+                    label = stringResource(R.string.settings_status_cache_label),
+                    value = cacheSizeBytes?.let { formatBytes(it) }
+                        ?: stringResource(R.string.settings_status_cache_calculating),
+                    valueColor = palette.accent,
+                    palette = palette,
+                    onClick = onDataClick,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusTile(
+    label: String,
+    value: String,
+    valueColor: Color,
+    palette: SettingsPalette,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(TsRadius.button),
+        color = palette.cardElevated,
+        border = BorderStroke(1.dp, palette.border),
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge,
+                color = valueColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryCard(
+    palette: SettingsPalette,
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    badgeColor: Color,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(SettingsCardRadius),
+        color = palette.card,
+        border = BorderStroke(1.dp, palette.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 76.dp)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(TsRadius.button))
+                    .background(iconTint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = badgeColor,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = palette.textSecondary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsCardContainer(
+    palette: SettingsPalette,
+    borderColor: Color = palette.border,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    TsCard(
+        modifier = modifier.fillMaxWidth(),
+        padding = PaddingValues(16.dp),
+        surfaceColor = palette.card,
+        borderColor = borderColor,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SettingsStyledSwitchRow(
+    palette: SettingsPalette,
+    icon: ImageVector? = null,
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(TsRadius.button))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (checked) palette.accent else palette.textSecondary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.Medium,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = palette.onAccent,
+                checkedTrackColor = palette.accent,
+                uncheckedThumbColor = palette.textSecondary,
+                uncheckedTrackColor = palette.cardElevated,
+                uncheckedBorderColor = palette.border,
+            ),
+            modifier = Modifier.testTag(testTag),
+        )
+    }
+}
+
+private fun isDefaultBrowserHeld(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val roleManager = context.getSystemService(RoleManager::class.java)
+        roleManager?.isRoleHeld(RoleManager.ROLE_BROWSER) == true
+    } else {
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com"))
+        val resolved = context.packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
+        resolved?.activityInfo?.packageName == context.packageName
+    }
+}
+
+@Composable
+private fun DefaultBrowserSettingsCard(
+    palette: SettingsPalette,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isDefault by remember { mutableStateOf(isDefaultBrowserHeld(context)) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isDefault = isDefaultBrowserHeld(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val roleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val held = isDefaultBrowserHeld(context)
+        isDefault = held
+        statusMessage = if (held) {
+            "เป็นเบราว์เซอร์เริ่มต้นแล้ว"
+        } else {
+            "ยังไม่ได้ตั้งเป็นเบราว์เซอร์เริ่มต้น (คำขอถูกยกเลิกหรือไม่สำเร็จ)"
+        }
+    }
+
+    SettingsCardContainer(palette) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable {
+                    statusMessage = null
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val roleManager = context.getSystemService(RoleManager::class.java)
+                        when {
+                            roleManager == null -> {
+                                statusMessage = "อุปกรณ์นี้ไม่รองรับการขอสิทธิ์เบราว์เซอร์เริ่มต้น"
+                            }
+                            roleManager.isRoleHeld(RoleManager.ROLE_BROWSER) -> {
+                                isDefault = true
+                                statusMessage = "เป็นเบราว์เซอร์เริ่มต้นแล้ว"
+                            }
+                            !roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER) -> {
+                                statusMessage = "ไม่พบตัวเลือกเบราว์เซอร์เริ่มต้นในระบบของเครื่องนี้"
+                            }
+                            else -> {
+                                runCatching {
+                                    val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER)
+                                    roleLauncher.launch(intent)
+                                }.onFailure { err ->
+                                    statusMessage = "ไม่สามารถเปิดหน้าต่างตั้งค่าได้: ${err.message ?: "unknown error"}"
+                                }
+                            }
+                        }
+                    } else {
+                        runCatching {
+                            val intent = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        }.onFailure {
+                            statusMessage = "ไม่สามารถเปิดหน้าตั้งค่าแอปเริ่มต้นบนเครื่องนี้ได้"
+                        }
+                    }
+                }
+                .testTag("settings_default_browser_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    Icons.Rounded.Security,
+                    contentDescription = null,
+                    tint = palette.accent,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = if (isDefault) "เป็นเบราว์เซอร์เริ่มต้นแล้ว" else "ตั้งเป็นเบราว์เซอร์เริ่มต้น",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                    )
+                    if (!statusMessage.isNullOrBlank()) {
+                        Text(
+                            text = statusMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                        )
+                    }
+                }
+            }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = palette.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsGeneralSection(
+    palette: SettingsPalette,
+    settings: BrowserSettingsState,
+    homepageText: String,
+    onHomepageTextChange: (String) -> Unit,
+    onSaveHomepage: (String) -> Unit,
+    onSelectSearchEngine: (SearchEngine) -> Unit,
+    onToggleDarkTheme: (Boolean) -> Unit,
+    onSelectThemeMode: (com.example.ui.theme.ThemeMode) -> Unit = {},
+    onSelectThemeAccentPreset: (com.example.ui.theme.ThemeAccentPreset) -> Unit = {},
+    onToggleReducedMotion: (Boolean) -> Unit = {},
+) {
+    SettingsCardContainer(palette) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Home, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.settings_homepage_label),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+            )
+        }
+        OutlinedTextField(
+            value = homepageText,
+            onValueChange = onHomepageTextChange,
+            placeholder = { Text(stringResource(R.string.settings_homepage_hint), color = palette.textSecondary) },
+            singleLine = true,
+            shape = RoundedCornerShape(TsRadius.button),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = palette.cardElevated,
+                unfocusedContainerColor = palette.cardElevated,
+                focusedBorderColor = palette.accent,
+                unfocusedBorderColor = palette.border,
+                focusedTextColor = palette.textPrimary,
+                unfocusedTextColor = palette.textPrimary,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_homepage_input"),
+        )
+        Button(
+            onClick = { onSaveHomepage(homepageText) },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.accent,
+                contentColor = palette.onAccent,
+            ),
+            shape = RoundedCornerShape(TsRadius.button),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("settings_homepage_save"),
+        ) {
+            Text(stringResource(R.string.settings_homepage_save), fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+    DefaultBrowserSettingsCard(palette = palette)
+
+    SettingsCardContainer(palette) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.settings_search_engine),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+            )
+        }
+        SearchEngine.entries.forEach { engine ->
+            val selected = settings.searchEngine == engine
+            Surface(
+                shape = RoundedCornerShape(TsRadius.button),
+                color = if (selected) palette.accent.copy(alpha = 0.14f) else palette.cardElevated,
+                border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { onSelectSearchEngine(engine) },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = selected,
+                        onClick = { onSelectSearchEngine(engine) },
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = palette.accent,
+                            unselectedColor = palette.textSecondary,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = engine.label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (selected) palette.textPrimary else palette.textSecondary,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+    }
+
+    SettingsCardContainer(palette) {
+        SettingsStyledSwitchRow(
+            palette = palette,
+            icon = Icons.Rounded.DarkMode,
+            title = stringResource(R.string.settings_dark_theme),
+            subtitle = null,
+            checked = settings.darkThemeEnabled,
+            onCheckedChange = onToggleDarkTheme,
+            testTag = "settings_dark_theme_switch",
+        )
+    }
+
+    // ── Theme Mode picker (Light / Dark / AMOLED) ──
+    SettingsCardContainer(palette) {
+        Text(
+            text = "Display Mode",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            com.example.ui.theme.ThemeMode.entries.forEach { mode ->
+                val modeLabel = when (mode) {
+                    com.example.ui.theme.ThemeMode.LIGHT  -> "Light"
+                    com.example.ui.theme.ThemeMode.DARK   -> "Dark"
+                    com.example.ui.theme.ThemeMode.AMOLED -> "AMOLED"
+                }
+                val selected = settings.themeMode == mode
+                Surface(
+                    shape = RoundedCornerShape(TsRadius.button),
+                    color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.cardElevated,
+                    border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clickable { onSelectThemeMode(mode) }
+                        .testTag("settings_theme_mode_${mode.id}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = modeLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) palette.accent else palette.textPrimary,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Accent Preset grid ──
+    SettingsCardContainer(palette) {
+        Text(
+            text = "Accent Colour",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 4,
+        ) {
+            com.example.ui.theme.ThemeAccentPreset.entries.forEach { preset ->
+                val accent = preset.resolveColors(settings.themeMode)
+                val selected = settings.themeAccentPreset == preset
+                val borderColor = if (selected) accent.primary else accent.primary.copy(alpha = 0.35f)
+                Surface(
+                    shape = RoundedCornerShape(TsRadius.chip),
+                    color = if (selected) accent.primaryContainer else palette.cardElevated,
+                    border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .clickable { onSelectThemeAccentPreset(preset) }
+                        .testTag("settings_accent_${preset.id}"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(accent.primary),
+                        )
+                        Text(
+                            text = preset.id.replace('_', ' ').split(' ')
+                                .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) accent.onPrimaryContainer else palette.textSecondary,
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                            maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    SettingsCardContainer(palette) {
+        Text(
+            text = "Theme preview",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        ThemePreviewCard(
+            preset = settings.themeAccentPreset,
+            mode = settings.themeMode,
+        )
+    }
+
+    // ── Reduced Motion toggle ──
+    SettingsCardContainer(palette) {
+        SettingsStyledSwitchRow(
+            palette = palette,
+            icon = Icons.Rounded.MotionPhotosOff,
+            title = "Reduce Motion",
+            subtitle = "Disables animations and transitions",
+            checked = settings.reducedMotionEnabled,
+            onCheckedChange = onToggleReducedMotion,
+            testTag = "settings_reduced_motion_switch",
+        )
+    }
+
+    // ── App Version & GitHub Releases Update Checker ──
+    SettingsUpdateCheckerCard(palette = palette)
+}
+
+@Composable
+private fun SettingsUpdateCheckerCard(palette: SettingsPalette) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val checker = remember { com.example.update.AppUpdateChecker() }
+    val installedVersion = remember { com.example.BuildConfig.VERSION_NAME }
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<com.example.update.UpdateCheckResult?>(null) }
+
+    fun triggerCheck(forceRefresh: Boolean) {
+        if (checking) return
+        checking = true
+        scope.launch {
+            result = checker.checkForUpdates(
+                installedVersionName = installedVersion,
+                forceRefresh = forceRefresh,
+            )
+            checking = false
+        }
+    }
+
+    fun openExternalUrl(url: String) {
+        if (!url.startsWith("https://")) return
+        runCatching {
+            val intent = android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(url),
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+
+    SettingsCardContainer(palette) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "ตรวจสอบอัปเดตแอป",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                )
+                Text(
+                    text = "เวอร์ชันที่ติดตั้ง: v$installedVersion",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+            }
+            if (checking) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp,
+                    color = palette.accent,
+                )
+            }
+        }
+
+        when (val r = result) {
+            null -> {
+                Text(
+                    text = "ตรวจสอบเวอร์ชันเสถียรล่าสุดจาก GitHub Releases (ไม่รวม draft/prerelease)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+            }
+            is com.example.update.UpdateCheckResult.UpdateAvailable -> {
+                Surface(
+                    shape = RoundedCornerShape(TsRadius.chip),
+                    color = palette.accent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("update_available_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "มีอัปเดตใหม่: ${r.latestRelease.tagName}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent,
+                        )
+                        if (r.latestRelease.body.isNotBlank()) {
+                            Text(
+                                text = r.latestRelease.body.take(280),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textPrimary,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (r.latestRelease.apkDownloadUrl.isNotBlank()) {
+                                Button(
+                                    onClick = { openExternalUrl(r.latestRelease.apkDownloadUrl) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("update_download_apk_button"),
+                                ) {
+                                    Text("ดาวน์โหลด APK")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { openExternalUrl(r.latestRelease.htmlUrl) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("update_open_release_button"),
+                            ) {
+                                Text("เปิดหน้า Release")
+                            }
+                        }
+                    }
+                }
+            }
+            is com.example.update.UpdateCheckResult.UpToDate -> {
+                Text(
+                    text = if (r.latestRelease != null) {
+                        "คุณใช้เวอร์ชันล่าสุดแล้ว (${r.latestRelease.tagName})"
+                    } else {
+                        "ยังไม่พบ Release เสถียรที่เผยแพร่"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.green,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.testTag("update_up_to_date_label"),
+                )
+            }
+            is com.example.update.UpdateCheckResult.InstalledNewer -> {
+                Text(
+                    text = "เวอร์ชันที่ติดตั้ง (v${r.installedVersion}) ใหม่กว่า Release ล่าสุด (${r.latestRelease.tagName}) — ไม่จำเป็นต้องดาวน์เกรด",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    modifier = Modifier.testTag("update_installed_newer_label"),
+                )
+            }
+            is com.example.update.UpdateCheckResult.Error -> {
+                Surface(
+                    shape = RoundedCornerShape(TsRadius.chip),
+                    color = palette.red.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, palette.red.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("update_error_card"),
+                ) {
+                    Text(
+                        text = r.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.red,
+                        modifier = Modifier.padding(10.dp),
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = { triggerCheck(forceRefresh = result != null) },
+                enabled = !checking,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_check_update_button"),
+            ) {
+                Text(
+                    when {
+                        checking -> "กำลังตรวจสอบ..."
+                        result is com.example.update.UpdateCheckResult.Error -> "ลองใหม่"
+                        result != null -> "ตรวจซ้ำ"
+                        else -> "ตรวจสอบอัปเดต"
+                    },
+                )
+            }
+            OutlinedButton(
+                onClick = { openExternalUrl(com.example.update.AppUpdateChecker.LATEST_RELEASE_PAGE_URL) },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_open_github_releases_button"),
+            ) {
+                Text("Releases")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsAppearanceSection(
+    palette: SettingsPalette,
+    settings: BrowserSettingsState,
+    onToggleConfirmBeforeExitingGroup: (Boolean) -> Unit,
+    onSelectTabsPanelSide: (String) -> Unit = {},
+    onOpenCustomLayout: () -> Unit,
+    onOpenCustomDesign: () -> Unit,
+    onOpenProcessCenter: () -> Unit = {},
+    onToggleProcessCenterEnabled: (Boolean) -> Unit = {},
+    onToggleProcessCenterIdleCapsule: (Boolean) -> Unit = {},
+    onToggleProcessCenterGlassStyle: (Boolean) -> Unit = {},
+    onToggleProcessCenterCompactRows: (Boolean) -> Unit = {},
+    onToggleProcessCenterAutoCollapse: (Boolean) -> Unit = {},
+    onToggleProcessCenterCompletedCount: (Boolean) -> Unit = {},
+    onToggleProcessCenterAnimations: (Boolean) -> Unit = {},
+    onSetProcessCenterRetentionDays: (Int) -> Unit = {},
+    onOpenMenuIconSettings: () -> Unit = {},
+) {
+    SettingsLinkCard(
+        palette = palette,
+        icon = Icons.Rounded.ViewQuilt,
+        title = stringResource(R.string.settings_menu_icon_settings_title),
+        subtitle = stringResource(R.string.settings_menu_icon_settings_desc),
+        testTag = "settings_menu_icon_settings_button",
+        onClick = onOpenMenuIconSettings,
+    )
+
+    SettingsCardContainer(palette) {
+        SettingsStyledSwitchRow(
+            palette = palette,
+            title = stringResource(R.string.settings_confirm_exit_group),
+            subtitle = stringResource(R.string.settings_confirm_exit_group_desc),
+            checked = settings.confirmBeforeExitingGroup,
+            onCheckedChange = onToggleConfirmBeforeExitingGroup,
+            testTag = "settings_confirm_exit_group_switch",
+        )
+        HorizontalDivider(color = palette.border.copy(alpha = 0.6f))
+        Text(
+            text = stringResource(R.string.tabs_panel_side_label),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "right" to R.string.tabs_panel_side_right,
+                "left" to R.string.tabs_panel_side_left,
+            ).forEach { (sideId, labelRes) ->
+                val selected = settings.tabsPanelSide == sideId
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.cardElevated,
+                    border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clickable { onSelectTabsPanelSide(sideId) }
+                        .testTag("settings_tabs_panel_side_$sideId"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) palette.accent else palette.textPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Direct links to existing Custom Layout & Custom Design (untouched screens)
+    SettingsLinkCard(
+        palette = palette,
+        icon = Icons.Rounded.ViewQuilt,
+        title = stringResource(R.string.settings_custom_layout),
+        subtitle = stringResource(R.string.settings_custom_layout_desc),
+        testTag = "settings_custom_layout_button",
+        onClick = onOpenCustomLayout,
+    )
+    SettingsLinkCard(
+        palette = palette,
+        icon = Icons.Rounded.Palette,
+        title = stringResource(R.string.settings_custom_design),
+        subtitle = stringResource(R.string.settings_custom_design_desc),
+        testTag = "settings_custom_design_button",
+        onClick = onOpenCustomDesign,
+    )
+
+    SettingsCardContainer(palette) {
+        Text(
+            text = stringResource(R.string.pc_settings_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        SettingsStyledSwitchRow(
+            palette = palette,
+            title = stringResource(R.string.pc_settings_integrated_enabled),
+            subtitle = stringResource(R.string.pc_settings_integrated_desc),
+            checked = settings.processCenterEnabled,
+            onCheckedChange = onToggleProcessCenterEnabled,
+            testTag = "settings_pc_enabled_switch",
+        )
+        SettingsStyledSwitchRow(
+            palette = palette,
+            title = stringResource(R.string.pc_settings_compact),
+            subtitle = stringResource(R.string.pc_settings_compact_desc),
+            checked = settings.processCenterCompactRows,
+            onCheckedChange = onToggleProcessCenterCompactRows,
+            testTag = "settings_pc_compact_switch",
+        )
+        SettingsStyledSwitchRow(
+            palette = palette,
+            title = stringResource(R.string.pc_settings_animations),
+            subtitle = stringResource(R.string.pc_settings_animations_desc),
+            checked = settings.processCenterAnimationsEnabled,
+            onCheckedChange = onToggleProcessCenterAnimations,
+            testTag = "settings_pc_animations_switch",
+        )
+        Text(
+            text = stringResource(R.string.pc_settings_retention, settings.processCenterLogRetentionDays),
+            style = MaterialTheme.typography.labelLarge,
+            color = palette.textPrimary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(30, 90, 180, 365).forEach { days ->
+                val selected = settings.processCenterLogRetentionDays == days
+                Surface(
+                    shape = RoundedCornerShape(TsRadius.chip),
+                    color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.cardElevated,
+                    border = BorderStroke(1.dp, if (selected) palette.accent else palette.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clickable { onSetProcessCenterRetentionDays(days) }
+                        .testTag("settings_pc_retention_$days"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Text(
+                            text = "${days}d",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) palette.accent else palette.textPrimary,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(TsRadius.button),
+            color = palette.accent.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onOpenProcessCenter)
+                .testTag("settings_pc_open_now_button"),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(10.dp)) {
+                Text(
+                    text = stringResource(R.string.pc_settings_open_now),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.accent,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsLinkCard(
+    palette: SettingsPalette,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(SettingsCardRadius),
+        color = palette.card,
+        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(TsRadius.chip))
+                    .background(palette.accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = palette.accent,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsPrivacySection(
+    palette: SettingsPalette,
+    settings: BrowserSettingsState,
+    adFilterState: AdFilterUiState,
+    customBlockRules: List<CustomBlockRuleEntity>,
+    customFilterUrl: String,
+    onCustomFilterUrlChange: (String) -> Unit,
+    filterRulesSectionState: FilterRulesSectionState,
+    onToggleFilterRulesExpanded: () -> Unit,
+    filterDateFormatter: SimpleDateFormat,
+    onToggleGlobalAdBlock: (Boolean) -> Unit,
+    onTogglePopupBlocker: (Boolean) -> Unit,
+    onToggleFilterList: (String, Boolean) -> Unit,
+    onUpdateAllFilters: () -> Unit,
+    onDownloadFilterList: (String) -> Unit,
+    onAddFilterUrl: (String) -> Boolean,
+    onRemoveFilterList: (String) -> Unit,
+    onRemoveCustomBlockRule: (Long) -> Unit,
+    blockingLogEntries: List<com.example.browser.SanitizedBlockLogEntry> = emptyList(),
+    onSelectProtectionMode: (com.example.browser.AdBlockProtectionMode) -> Unit = {},
+    onSelectFilterUpdateFrequency: (com.example.browser.FilterUpdateFrequency) -> Unit = {},
+    onToggleCosmeticFiltering: (Boolean) -> Unit = {},
+    onToggleTrackingProtection: (Boolean) -> Unit = {},
+    onToggleRedirectBlocking: (Boolean) -> Unit = {},
+    onToggleExternalAppBlocking: (Boolean) -> Unit = {},
+    onClearBlockingLog: () -> Unit = {},
+    onToggleMediaAutoDetect: (Boolean) -> Unit = {},
+    onToggleMediaBackgroundPlay: (Boolean) -> Unit = {},
+    onToggleMediaMiniControls: (Boolean) -> Unit = {},
+) {
+    SettingsCardContainer(palette) {
+        SettingsStyledSwitchRow(
+            palette = palette,
+            icon = Icons.Rounded.Shield,
+            title = stringResource(R.string.settings_adblock_global),
+            subtitle = stringResource(R.string.settings_adblock_global_desc),
+            checked = settings.globalAdBlockEnabled,
+            onCheckedChange = onToggleGlobalAdBlock,
+            testTag = "settings_adblock_switch",
+        )
+        HorizontalDivider(color = palette.border)
+        SettingsStyledSwitchRow(
+            palette = palette,
+            icon = Icons.Rounded.Security,
+            title = stringResource(R.string.settings_popup_block),
+            subtitle = stringResource(R.string.settings_popup_block_desc),
+            checked = settings.popupBlockerEnabled,
+            onCheckedChange = onTogglePopupBlocker,
+            testTag = "settings_popup_switch",
+        )
+    }
+
+    val enabledFilterCount = remember(adFilterState.filters) {
+        adFilterState.filters.count { it.isEnabled }
+    }
+    Surface(
+        shape = RoundedCornerShape(SettingsCardRadius),
+        color = palette.card,
+        border = BorderStroke(1.dp, palette.border),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(onClick = onToggleFilterRulesExpanded)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("settings_adblock_filter_rules_header"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_adblock_section),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                    )
+                    if (adFilterState.filters.isNotEmpty()) {
+                        Text(
+                            text = stringResource(
+                                R.string.settings_adblock_filter_summary,
+                                enabledFilterCount,
+                                adFilterState.filters.size,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.green,
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = if (filterRulesSectionState.isExpanded) {
+                        Icons.Rounded.ExpandLess
+                    } else {
+                        Icons.Rounded.ExpandMore
+                    },
+                    contentDescription = stringResource(R.string.settings_adblock_expand_cd),
+                    tint = palette.textSecondary,
+                )
+            }
+
+            AnimatedVisibility(visible = filterRulesSectionState.isExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    HorizontalDivider(color = palette.border)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        OutlinedButton(
+                            onClick = onUpdateAllFilters,
+                            enabled = adFilterState.isLibraryInitialized && !adFilterState.isUpdatingAny,
+                            border = BorderStroke(1.dp, palette.accent),
+                            shape = RoundedCornerShape(TsRadius.chip),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("settings_adblock_update_all"),
+                        ) {
+                            if (adFilterState.isUpdatingAny) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = palette.accent,
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_adblock_updating), color = palette.accent)
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_adblock_update_all), color = palette.accent)
+                            }
+                        }
+                    }
+
+                    if (adFilterState.isLibraryInitialized &&
+                        !adFilterState.hasDownloadedOnce &&
+                        settings.globalAdBlockEnabled
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(TsRadius.chip),
+                            color = palette.cardElevated,
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_adblock_fallback_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+
+                    adFilterState.filters.forEach { filterItem ->
+                        RedesignedFilterCard(
+                            palette = palette,
+                            item = filterItem,
+                            dateFormatter = filterDateFormatter,
+                            onToggle = { enabled -> onToggleFilterList(filterItem.id, enabled) },
+                            onDownload = { onDownloadFilterList(filterItem.id) },
+                            onRemove = { onRemoveFilterList(filterItem.id) },
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = customFilterUrl,
+                        onValueChange = onCustomFilterUrlChange,
+                        label = { Text(stringResource(R.string.settings_adblock_add_url_label)) },
+                        placeholder = { Text(stringResource(R.string.settings_adblock_add_url_hint)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(TsRadius.button),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = palette.cardElevated,
+                            unfocusedContainerColor = palette.cardElevated,
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.border,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_adblock_url_input"),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (onAddFilterUrl(customFilterUrl)) {
+                                onCustomFilterUrlChange("")
+                            }
+                        },
+                        enabled = customFilterUrl.isNotBlank() && adFilterState.isLibraryInitialized,
+                        shape = RoundedCornerShape(TsRadius.button),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_adblock_add_button"),
+                    ) {
+                        Text(stringResource(R.string.settings_adblock_add_button), color = palette.accent)
+                    }
+                }
+            }
+        }
+    }
+
+    if (customBlockRules.isNotEmpty()) {
+        SettingsCardContainer(palette) {
+            Text(
+                text = stringResource(R.string.settings_adblock_custom_rules_title, customBlockRules.size),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+            )
+            customBlockRules.forEach { rule ->
+                Surface(
+                    shape = RoundedCornerShape(TsRadius.button),
+                    color = palette.cardElevated,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_block_rule_${rule.id}"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (rule.isHostRule) {
+                                    stringResource(R.string.settings_adblock_custom_rule_host, rule.pattern)
+                                } else {
+                                    rule.pattern
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_adblock_custom_rule_site, rule.siteHost),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onRemoveCustomBlockRule(rule.id) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("custom_block_rule_delete_${rule.id}"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(R.string.settings_adblock_remove),
+                                tint = palette.red,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Patch 2: Protection Mode, Granular Privacy Controls & Filter Update Frequency
+    val currentMode = com.example.browser.AdBlockProtectionMode.fromId(settings.adBlockProtectionMode)
+    val currentFreq = com.example.browser.FilterUpdateFrequency.fromId(settings.filterUpdateFrequency)
+    SettingsCardContainer(palette) {
+        Text(
+            text = stringResource(R.string.adblock_mode_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listOf(
+                com.example.browser.AdBlockProtectionMode.BALANCED to R.string.adblock_mode_balanced,
+                com.example.browser.AdBlockProtectionMode.AGGRESSIVE to R.string.adblock_mode_aggressive,
+                com.example.browser.AdBlockProtectionMode.MAXIMUM to R.string.adblock_mode_maximum,
+            ).forEach { (mode, labelRes) ->
+                FilterChip(
+                    selected = currentMode == mode,
+                    onClick = { onSelectProtectionMode(mode) },
+                    label = { Text(stringResource(labelRes)) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("settings_adblock_mode_${mode.id}"),
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                when (currentMode) {
+                    com.example.browser.AdBlockProtectionMode.BALANCED -> R.string.adblock_mode_balanced_desc
+                    com.example.browser.AdBlockProtectionMode.AGGRESSIVE -> R.string.adblock_mode_aggressive_desc
+                    com.example.browser.AdBlockProtectionMode.MAXIMUM -> R.string.adblock_mode_maximum_desc
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+        HorizontalDivider(color = palette.border)
+        Text(
+            text = stringResource(R.string.adblock_filter_frequency_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = palette.textPrimary,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listOf(
+                com.example.browser.FilterUpdateFrequency.DAILY to R.string.adblock_filter_freq_daily,
+                com.example.browser.FilterUpdateFrequency.WEEKLY to R.string.adblock_filter_freq_weekly,
+                com.example.browser.FilterUpdateFrequency.MANUAL to R.string.adblock_filter_freq_manual,
+            ).forEach { (freq, labelRes) ->
+                FilterChip(
+                    selected = currentFreq == freq,
+                    onClick = { onSelectFilterUpdateFrequency(freq) },
+                    label = { Text(stringResource(labelRes)) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("settings_filter_freq_${freq.id}"),
+                )
+            }
+        }
+        HorizontalDivider(color = palette.border)
+        SettingsStyledSwitchRow(palette, Icons.Rounded.Tune, stringResource(R.string.adblock_cosmetic_filtering), "", settings.adBlockCosmeticFiltering, onToggleCosmeticFiltering, "settings_adblock_cosmetic")
+        SettingsStyledSwitchRow(palette, Icons.Rounded.Security, stringResource(R.string.adblock_tracking_protection), "", settings.adBlockTrackingProtection, onToggleTrackingProtection, "settings_adblock_tracking")
+        SettingsStyledSwitchRow(palette, Icons.Rounded.Shield, stringResource(R.string.adblock_redirect_blocking), "", settings.adBlockRedirectBlocking, onToggleRedirectBlocking, "settings_adblock_redirect")
+        SettingsStyledSwitchRow(palette, Icons.Rounded.Lock, stringResource(R.string.adblock_external_app_blocking), "", settings.adBlockExternalAppBlocking, onToggleExternalAppBlocking, "settings_adblock_ext_app")
+    }
+
+    // Patch 2: Sanitized Blocking Log preview
+    SettingsCardContainer(palette) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.adblock_blocking_log_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+            )
+            if (blockingLogEntries.isNotEmpty()) {
+                TextButton(
+                    onClick = onClearBlockingLog,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Text(stringResource(R.string.adblock_blocking_log_clear), color = palette.accent)
+                }
+            }
+        }
+        if (blockingLogEntries.isEmpty()) {
+            Text(
+                text = stringResource(R.string.adblock_blocking_log_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+            )
+        } else {
+            blockingLogEntries.take(10).forEach { entry ->
+                Text(
+                    text = "[${entry.category}] ${entry.host} • ${entry.reason}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+
+    // Patch 2: Integrated Media Player settings + honest WebView/DRM note
+    SettingsCardContainer(palette) {
+        Text(
+            text = stringResource(R.string.media_player_settings_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary,
+        )
+        SettingsStyledSwitchRow(palette, Icons.Rounded.Tune, stringResource(R.string.media_player_auto_detect), "", settings.mediaAutoDetectEnabled, onToggleMediaAutoDetect, "settings_media_auto_detect")
+        SettingsStyledSwitchRow(palette, Icons.Rounded.Tune, stringResource(R.string.media_player_background_play), "", settings.mediaBackgroundPlaybackEnabled, onToggleMediaBackgroundPlay, "settings_media_bg_play")
+        SettingsStyledSwitchRow(palette, Icons.Rounded.Tune, stringResource(R.string.media_player_mini_controls), "", settings.mediaMiniControlsEnabled, onToggleMediaMiniControls, "settings_media_mini_controls")
+        Text(
+            text = stringResource(R.string.media_player_limitations_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun RedesignedFilterCard(
+    palette: SettingsPalette,
+    item: AdFilterListUi,
+    dateFormatter: SimpleDateFormat,
+    onToggle: (Boolean) -> Unit,
+    onDownload: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val statusText = when (item.downloadState) {
+        DownloadState.ENQUEUED -> stringResource(R.string.settings_adblock_status_enqueued)
+        DownloadState.DOWNLOADING -> stringResource(R.string.settings_adblock_status_downloading)
+        DownloadState.INSTALLING -> stringResource(R.string.settings_adblock_status_installing)
+        DownloadState.FAILED -> stringResource(R.string.settings_adblock_status_failed)
+        DownloadState.CANCELLED -> stringResource(R.string.settings_adblock_status_cancelled)
+        DownloadState.SUCCESS -> if (item.filtersCount > 0) {
+            stringResource(R.string.settings_adblock_status_ready, item.filtersCount)
+        } else {
+            stringResource(R.string.settings_adblock_status_ready_plain)
+        }
+        DownloadState.NONE -> if (item.hasDownloaded) {
+            if (item.filtersCount > 0) {
+                stringResource(R.string.settings_adblock_status_ready, item.filtersCount)
+            } else {
+                stringResource(R.string.settings_adblock_status_ready_plain)
+            }
+        } else {
+            stringResource(R.string.settings_adblock_status_none)
+        }
+    }
+    val statusColor = when {
+        item.downloadState.isRunning -> palette.accent
+        item.downloadState == DownloadState.FAILED -> palette.red
+        item.downloadState == DownloadState.SUCCESS || item.hasDownloaded -> palette.green
+        else -> palette.textSecondary
+    }
+    val updatedText = if (item.updateTimeMs > 0L) {
+        stringResource(R.string.settings_adblock_last_update, dateFormatter.format(Date(item.updateTimeMs)))
+    } else {
+        stringResource(R.string.settings_adblock_never_updated)
+    }
+    val showRetry = !item.downloadState.isRunning &&
+        (item.downloadState == DownloadState.FAILED || item.downloadState == DownloadState.CANCELLED || !item.hasDownloaded)
+
+    Surface(
+        shape = RoundedCornerShape(TsRadius.button),
+        color = palette.cardElevated,
+        border = BorderStroke(1.dp, palette.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("filter_card_${item.id}"),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(item.name, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.url, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("$statusText • $updatedText", style = MaterialTheme.typography.labelSmall, color = statusColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = item.isEnabled,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = palette.onAccent,
+                        checkedTrackColor = palette.accent,
+                    ),
+                    modifier = Modifier.testTag("filter_switch_${item.id}"),
+                )
+            }
+            if (item.downloadState.isRunning) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = palette.accent)
+            }
+            if (showRetry || !item.isDefault) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (showRetry) {
+                        TextButton(onClick = onDownload, modifier = Modifier.testTag("filter_retry_${item.id}")) {
+                            Text(stringResource(R.string.settings_adblock_retry), color = palette.accent)
+                        }
+                    }
+                    if (!item.isDefault) {
+                        TextButton(onClick = onRemove, modifier = Modifier.testTag("filter_remove_${item.id}")) {
+                            Text(stringResource(R.string.settings_adblock_remove), color = palette.red)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsMangaSection(
+    context: Context,
+    palette: SettingsPalette,
+    settings: BrowserSettingsState,
+    directoryHealth: DirectoryHealthSnapshot?,
+    onChooseMangaLibraryFolder: () -> Unit,
+    onChooseConverterOutputFolder: () -> Unit,
+    onChooseExcluderMangaFolder: () -> Unit,
+    onOpenInitialSetup: () -> Unit,
+    onOpenEnhancementCenter: () -> Unit = {},
+    onOpenMangaLibrary: () -> Unit = {},
+) {
+    SettingsLinkCard(
+        palette = palette,
+        icon = Icons.Rounded.LibraryBooks,
+        title = stringResource(R.string.menu_library),
+        subtitle = stringResource(R.string.settings_manga_open_library_desc),
+        testTag = "settings_open_manga_library_button",
+        onClick = onOpenMangaLibrary,
+    )
+
+    val mangaFolderLabel = remember(settings.mangaLibraryUri) {
+        SafLibrarySaver.formatTreeDisplayName(context, settings.mangaLibraryUri)
+    }
+    RedesignedSystemDirCard(
+        palette = palette,
+        title = stringResource(R.string.settings_manga_folder),
+        description = stringResource(R.string.settings_manga_folder_desc),
+        folderLabel = mangaFolderLabel,
+        roleStatus = directoryHealth?.mangaFolder,
+        onChooseClick = onChooseMangaLibraryFolder,
+        buttonTestTag = "settings_choose_manga_folder_button",
+    )
+
+    val converterFolderLabel = remember(settings.converterOutputUri) {
+        SafLibrarySaver.formatTreeDisplayName(context, settings.converterOutputUri)
+    }
+    RedesignedSystemDirCard(
+        palette = palette,
+        title = stringResource(R.string.settings_converter_output_folder),
+        description = stringResource(R.string.settings_converter_output_desc),
+        folderLabel = converterFolderLabel,
+        roleStatus = directoryHealth?.cbzConverterPath,
+        onChooseClick = onChooseConverterOutputFolder,
+        buttonTestTag = "settings_choose_converter_output_button",
+    )
+
+    val excluderFolderLabel = remember(settings.excluderMangaUri) {
+        SafLibrarySaver.formatTreeDisplayName(context, settings.excluderMangaUri)
+    }
+    RedesignedSystemDirCard(
+        palette = palette,
+        title = stringResource(R.string.settings_excluder_manga_folder),
+        description = stringResource(R.string.settings_excluder_manga_desc),
+        folderLabel = excluderFolderLabel,
+        roleStatus = directoryHealth?.excluderManga,
+        onChooseClick = onChooseExcluderMangaFolder,
+        buttonTestTag = "settings_choose_excluder_manga_button",
+    )
+
+    if (directoryHealth != null && !directoryHealth.isExcluderReady) {
+        Surface(
+            shape = RoundedCornerShape(SettingsCardRadius),
+            color = palette.red.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, palette.red.copy(alpha = 0.5f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_excluder_required_notice"),
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = palette.red, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.excluder_manga_required_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.red,
+                )
+            }
+        }
+    }
+
+    OutlinedButton(
+        onClick = onOpenInitialSetup,
+        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.6f)),
+        shape = RoundedCornerShape(SettingsCardRadius),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .testTag("settings_open_permission_setup_button"),
+    ) {
+        Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(stringResource(R.string.setup_title), color = palette.accent)
+    }
+
+}
+
+@Composable
+private fun RedesignedSystemDirCard(
+    palette: SettingsPalette,
+    title: String,
+    description: String,
+    folderLabel: String,
+    roleStatus: SystemDirectoryRoleStatus?,
+    onChooseClick: () -> Unit,
+    buttonTestTag: String,
+) {
+    val isGranted = roleStatus?.accessStatus == DirectoryAccessStatus.ACCESS_GRANTED
+    val statusColor = if (isGranted) palette.green else palette.red
+    val statusLabel = when (roleStatus?.accessStatus) {
+        DirectoryAccessStatus.ACCESS_GRANTED -> stringResource(R.string.dir_status_access_granted)
+        DirectoryAccessStatus.NEEDS_RECONNECTION -> stringResource(R.string.dir_status_needs_reconnection)
+        DirectoryAccessStatus.ACCESS_MISSING,
+        null -> if (folderLabel.isNotBlank()) {
+            stringResource(R.string.dir_status_configured)
+        } else {
+            stringResource(R.string.dir_status_access_missing)
+        }
+    }
+
+    SettingsCardContainer(palette, borderColor = if (isGranted) palette.border else palette.red.copy(alpha = 0.4f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Rounded.Lock,
+                contentDescription = stringResource(R.string.library_dir_system_protected_badge),
+                tint = palette.accent,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                shape = CircleShape,
+                color = statusColor.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f)),
+            ) {
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = statusColor,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = folderLabel.ifBlank { stringResource(R.string.settings_manga_folder_none) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = onChooseClick,
+                border = BorderStroke(1.dp, palette.accent),
+                shape = RoundedCornerShape(TsRadius.chip),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag(buttonTestTag),
+            ) {
+                Text(
+                    text = if (roleStatus?.accessStatus == DirectoryAccessStatus.NEEDS_RECONNECTION) {
+                        stringResource(R.string.setup_reconnect_folder_button)
+                    } else {
+                        stringResource(R.string.settings_manga_folder_choose)
+                    },
+                    color = palette.accent,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsExtensionSection(
+    palette: SettingsPalette,
+    onOpenEnhancementCenter: () -> Unit,
+) {
+    SettingsLinkCard(
+        palette = palette,
+        icon = Icons.Rounded.AutoAwesome,
+        title = stringResource(R.string.enhancer_entry_settings_title),
+        subtitle = stringResource(R.string.enhancer_entry_settings_desc),
+        testTag = "settings_open_enhancer_button",
+        onClick = onOpenEnhancementCenter,
+    )
+}
+
+@Composable
+private fun SettingsDataSection(
+    palette: SettingsPalette,
+    cacheSizeBytes: Long?,
+    backupBindings: BackupSectionBindings?,
+    onClearHistory: () -> Unit,
+    onClearCache: () -> Unit,
+    onClearCookies: () -> Unit,
+    onClearAllDataConfirmed: () -> Unit,
+    onOpenClearAllDialogFallback: () -> Unit,
+) {
+    val context = LocalContext.current
+    if (backupBindings != null) {
+        BackupSettingsSection(
+            scheduleConfig = backupBindings.scheduleConfig,
+            backupFiles = backupBindings.backupFiles,
+            needsRootFolder = backupBindings.needsRootFolder,
+            busy = backupBindings.busy,
+            extensionsToReinstall = backupBindings.extensionsToReinstall,
+            onScheduleChange = backupBindings.onScheduleChange,
+            onPickRootFolder = backupBindings.onPickRootFolder,
+            onOpenManagements = backupBindings.onOpenManagements,
+            onOpenStorageManagement = backupBindings.onOpenStorageManagement,
+            onReinstallExtension = backupBindings.onReinstallExtension,
+            onDismissExtension = backupBindings.onDismissExtension,
+            onShowMinCapMessage = backupBindings.onShowMinCapMessage,
+            profilesConfig = backupBindings.profilesConfig,
+            activeProfileId = backupBindings.activeProfileId,
+            smbStorageConfig = backupBindings.smbStorageConfig,
+            onSelectActiveProfile = backupBindings.onSelectActiveProfile,
+            onOpenProfileManager = backupBindings.onOpenProfileManager,
+            onSelectDestination = backupBindings.onSelectDestination,
+        )
+    }
+
+    // Individual Cleanup Actions Card
+    SettingsCardContainer(palette) {
+        CleanupRowButton(
+            palette = palette,
+            icon = Icons.Rounded.History,
+            label = stringResource(R.string.settings_clear_history),
+            testTag = "settings_clear_history_button",
+            onClick = onClearHistory,
+        )
+        val cacheLabel = if (cacheSizeBytes != null) {
+            stringResource(R.string.settings_clear_cache_with_size, formatBytes(cacheSizeBytes))
+        } else {
+            stringResource(R.string.settings_clear_cache)
+        }
+        CleanupRowButton(
+            palette = palette,
+            icon = Icons.Rounded.CleaningServices,
+            label = cacheLabel,
+            testTag = "settings_clear_cache_button",
+            onClick = onClearCache,
+        )
+        CleanupRowButton(
+            palette = palette,
+            icon = Icons.Rounded.Cookie,
+            label = stringResource(R.string.settings_clear_cookies),
+            testTag = "settings_clear_cookies_button",
+            onClick = onClearCookies,
+        )
+    }
+
+    var showLastCrashDialog by remember { mutableStateOf(false) }
+    var lastCrashTrace by remember { mutableStateOf<String?>(null) }
+    if (showLastCrashDialog) {
+        com.example.crash.CrashReportDialog(
+            traceText = lastCrashTrace,
+            onDismiss = { showLastCrashDialog = false },
+        )
+    }
+    var showMediaEventLogDialog by remember { mutableStateOf(false) }
+    var mediaEventLogText by remember { mutableStateOf<String?>(null) }
+    if (showMediaEventLogDialog) {
+        com.example.crash.MediaEventLogDialog(
+            logText = mediaEventLogText,
+            onDismiss = { showMediaEventLogDialog = false },
+        )
+    }
+    SettingsCardContainer(palette) {
+        CleanupRowButton(
+            palette = palette,
+            icon = Icons.Rounded.BugReport,
+            label = stringResource(R.string.settings_last_crash_log),
+            testTag = "settings_last_crash_log_button",
+            onClick = {
+                lastCrashTrace = com.example.crash.CrashRecorder.readLastCrash(context)
+                showLastCrashDialog = true
+            },
+        )
+        Text(
+            text = stringResource(R.string.settings_last_crash_log_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+        HorizontalDivider(color = palette.border)
+        CleanupRowButton(
+            palette = palette,
+            icon = Icons.Rounded.GraphicEq,
+            label = stringResource(R.string.settings_media_event_log),
+            testTag = "settings_media_event_log_button",
+            onClick = {
+                mediaEventLogText = com.example.media.MediaEventLog.dump().ifBlank { null }
+                showMediaEventLogDialog = true
+            },
+        )
+        Text(
+            text = stringResource(R.string.settings_media_event_log_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+    }
+
+    // Danger Zone with Hold-1.5s animated confirmation
+    SettingsCardContainer(palette = palette, borderColor = palette.red.copy(alpha = 0.55f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = palette.red, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.settings_danger_zone_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = palette.red,
+            )
+        }
+        Text(
+            text = stringResource(R.string.settings_danger_zone_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+        )
+        HoldToClearAllButton(
+            palette = palette,
+            onHoldCompleted = onClearAllDataConfirmed,
+            onAccessibilityClick = onOpenClearAllDialogFallback,
+        )
+        Text(
+            text = stringResource(R.string.settings_danger_hold_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun CleanupRowButton(
+    palette: SettingsPalette,
+    icon: ImageVector,
+    label: String,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(TsRadius.button),
+        color = palette.cardElevated,
+        border = BorderStroke(1.dp, palette.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = palette.textSecondary)
+        }
+    }
+}
+
+@Composable
+private fun HoldToClearAllButton(
+    palette: SettingsPalette,
+    onHoldCompleted: () -> Unit,
+    onAccessibilityClick: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val progress = remember { Animatable(0f) }
+    var isHolding by remember { mutableStateOf(false) }
+    val holdLabel = stringResource(R.string.settings_danger_hold_label)
+    val percent = (progress.value * 100f).toInt().coerceIn(0, 100)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp)
+            .clip(RoundedCornerShape(TsRadius.card))
+            .background(palette.red.copy(alpha = 0.14f))
+            .semantics {
+                role = Role.Button
+                contentDescription = holdLabel
+                onClick(label = holdLabel) {
+                    onAccessibilityClick()
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        isHolding = true
+                        val animJob = scope.launch {
+                            try {
+                                progress.snapTo(0f)
+                                progress.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(durationMillis = 1500, easing = LinearEasing),
+                                )
+                                onHoldCompleted()
+                            } catch (_: CancellationException) {
+                                // Released early — reset safely
+                            }
+                        }
+                        val released = tryAwaitRelease()
+                        isHolding = false
+                        if (released && progress.value < 0.99f) {
+                            animJob.cancel()
+                            scope.launch { progress.animateTo(0f, tween(180)) }
+                        } else if (!released) {
+                            animJob.cancel()
+                            scope.launch { progress.animateTo(0f, tween(180)) }
+                        } else {
+                            scope.launch { progress.snapTo(0f) }
+                        }
+                    },
+                )
+            }
+            .testTag("settings_clear_all_button"),
+    ) {
+        if (progress.value > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.value.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .background(palette.red.copy(alpha = 0.42f)),
+            )
+        }
+        Surface(
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, palette.red.copy(alpha = 0.7f)),
+            shape = RoundedCornerShape(TsRadius.card),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(
+                    text = if (isHolding && percent > 0) {
+                        stringResource(R.string.settings_danger_hold_progress, percent)
+                    } else {
+                        holdLabel
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.red,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSearchResultsContent(
+    query: String,
+    palette: SettingsPalette,
+    settings: BrowserSettingsState,
+    adFilterState: AdFilterUiState,
+    customBlockRules: List<CustomBlockRuleEntity>,
+    directoryHealth: DirectoryHealthSnapshot?,
+    cacheSizeBytes: Long?,
+    homepageText: String,
+    onHomepageTextChange: (String) -> Unit,
+    onSaveHomepage: (String) -> Unit,
+    onSelectSearchEngine: (SearchEngine) -> Unit,
+    onToggleDarkTheme: (Boolean) -> Unit,
+    onToggleConfirmBeforeExitingGroup: (Boolean) -> Unit,
+    onSelectTabsPanelSide: (String) -> Unit = {},
+    onOpenCustomLayout: () -> Unit,
+    onOpenCustomDesign: () -> Unit,
+    onToggleGlobalAdBlock: (Boolean) -> Unit,
+    onTogglePopupBlocker: (Boolean) -> Unit,
+    onChooseMangaLibraryFolder: () -> Unit,
+    onChooseConverterOutputFolder: () -> Unit,
+    onChooseExcluderMangaFolder: () -> Unit,
+    onOpenInitialSetup: () -> Unit,
+    backupBindings: BackupSectionBindings? = null,
+    onClearHistory: () -> Unit,
+    onClearCache: () -> Unit,
+    onClearCookies: () -> Unit,
+    onRequestClearAll: () -> Unit,
+    onJumpToCategory: (SettingsCategory) -> Unit,
+    onOpenEnhancementCenter: () -> Unit = {},
+) {
+    val activeLocale = LocalLocale.current.platformLocale
+    val q = query.trim().lowercase(activeLocale)
+    fun matches(vararg keywords: String): Boolean = keywords.any { it.lowercase(activeLocale).contains(q) }
+
+    var hitCount = 0
+
+    if (matches("หน้าแรก", "homepage", "url", "start", "ทั่วไป")) {
+        hitCount++
+        SettingsCategoryJumpChip(palette, stringResource(R.string.settings_cat_general_title)) {
+            onJumpToCategory(SettingsCategory.GENERAL)
+        }
+        SettingsGeneralSection(palette, settings, homepageText, onHomepageTextChange, onSaveHomepage, onSelectSearchEngine, onToggleDarkTheme)
+    } else if (matches("ค้นหา", "search", "google", "bing", "duckduckgo", "โหมดมืด", "dark", "theme", "ธีม")) {
+        hitCount++
+        SettingsGeneralSection(palette, settings, homepageText, onHomepageTextChange, onSaveHomepage, onSelectSearchEngine, onToggleDarkTheme)
+    }
+
+    if (matches("เมนู", "menu", "card", "list", "แอนิเมชัน", "animation", "layout", "design", "ดีไซน์", "group", "กลุ่ม", "หน้าตา")) {
+        hitCount++
+        SettingsCategoryJumpChip(palette, stringResource(R.string.settings_cat_appearance_title)) {
+            onJumpToCategory(SettingsCategory.APPEARANCE)
+        }
+        SettingsAppearanceSection(
+            palette,
+            settings,
+            onToggleConfirmBeforeExitingGroup,
+            onSelectTabsPanelSide,
+            onOpenCustomLayout,
+            onOpenCustomDesign,
+        )
+    }
+
+    if (matches("โฆษณา", "adblock", "ads", "popup", "ป๊อปอัป", "ฟิลเตอร์", "filter", "privacy", "ส่วนตัว", "กฎ")) {
+        hitCount++
+        SettingsCategoryJumpChip(palette, stringResource(R.string.settings_cat_privacy_title)) {
+            onJumpToCategory(SettingsCategory.PRIVACY)
+        }
+        SettingsCardContainer(palette) {
+            SettingsStyledSwitchRow(palette, Icons.Rounded.Shield, stringResource(R.string.settings_adblock_global), stringResource(R.string.settings_adblock_global_desc), settings.globalAdBlockEnabled, onToggleGlobalAdBlock, "settings_search_adblock")
+            HorizontalDivider(color = palette.border)
+            SettingsStyledSwitchRow(palette, Icons.Rounded.Security, stringResource(R.string.settings_popup_block), stringResource(R.string.settings_popup_block_desc), settings.popupBlockerEnabled, onTogglePopupBlocker, "settings_search_popup")
+            Text(
+                text = stringResource(R.string.settings_adblock_filter_summary, adFilterState.filters.count { it.isEnabled }, adFilterState.filters.size) +
+                    if (customBlockRules.isNotEmpty()) " • ${customBlockRules.size}" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.green,
+            )
+        }
+    }
+
+    if (matches("มังงะ", "manga", "cbz", "folder", "โฟลเดอร์", "mangafolder", "converter", "excluder", "saf", "สิทธิ์", "permission")) {
+        hitCount++
+        SettingsMangaSection(
+            context = LocalContext.current,
+            palette = palette,
+            settings = settings,
+            directoryHealth = directoryHealth,
+            onChooseMangaLibraryFolder = onChooseMangaLibraryFolder,
+            onChooseConverterOutputFolder = onChooseConverterOutputFolder,
+            onChooseExcluderMangaFolder = onChooseExcluderMangaFolder,
+            onOpenInitialSetup = onOpenInitialSetup,
+            onOpenEnhancementCenter = onOpenEnhancementCenter,
+        )
+    }
+
+    if (matches("ข้อมูล", "สำรองข้อมูล", "backup", "restore", "กู้คืน", "2seekr-backup", "แคช", "cache", "คุกกี้", "cookie", "ประวัติ", "history", "ล้าง", "clear", "ลบ")) {
+        hitCount++
+        SettingsDataSection(
+            palette = palette,
+            cacheSizeBytes = cacheSizeBytes,
+            backupBindings = backupBindings,
+            onClearHistory = onClearHistory,
+            onClearCache = onClearCache,
+            onClearCookies = onClearCookies,
+            onClearAllDataConfirmed = onRequestClearAll,
+            onOpenClearAllDialogFallback = onRequestClearAll,
+        )
+    }
+
+    if (hitCount == 0) {
+        SettingsCardContainer(palette) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_search_empty, query),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryJumpChip(
+    palette: SettingsPalette,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = palette.accent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.4f)),
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = palette.accent, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun settingsCategoryTitle(category: SettingsCategory): String = when (category) {
+    SettingsCategory.GENERAL -> stringResource(R.string.settings_cat_general_title)
+    SettingsCategory.APPEARANCE -> stringResource(R.string.settings_cat_appearance_title)
+    SettingsCategory.PRIVACY -> stringResource(R.string.settings_cat_privacy_title)
+    SettingsCategory.MANGA -> stringResource(R.string.settings_cat_manga_title)
+    SettingsCategory.EXTENSION -> "Overseer Extension"
+    SettingsCategory.DATA -> stringResource(R.string.settings_cat_data_title)
+}
+
+private fun computeAppCacheSizeBytes(context: Context): Long {
+    fun dirSize(dir: File?): Long {
+        if (dir == null || !dir.exists()) return 0L
+        var total = 0L
+        val stack = ArrayDeque<File>()
+        stack.add(dir)
+        while (stack.isNotEmpty()) {
+            val current = stack.removeLast()
+            if (current.isFile) {
+                total += current.length()
+            } else if (current.isDirectory) {
+                current.listFiles()?.forEach { stack.add(it) }
+            }
+        }
+        return total
+    }
+    return try {
+        dirSize(context.cacheDir) + dirSize(context.externalCacheDir)
+    } catch (_: Throwable) {
+        0L
+    }
+}
