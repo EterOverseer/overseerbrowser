@@ -1777,6 +1777,13 @@ class BrowserViewModel(application: Application) :
 
     fun getSessionIfExists(tabId: Long): BrowserEngineSession? = sessions[tabId]
 
+    private fun copyMediaTabSnapshot(bitmap: Bitmap?): Bitmap? {
+        val source = bitmap?.takeUnless { it.isRecycled } ?: return null
+        return runCatching {
+            source.copy(Bitmap.Config.ARGB_8888, false)
+        }.getOrNull()
+    }
+
     fun captureTabSnapshot(tabId: Long, onCaptured: (Bitmap?) -> Unit) {
         val session = sessions[tabId]
         if (session == null) {
@@ -1784,8 +1791,8 @@ class BrowserViewModel(application: Application) :
             return
         }
         session.captureSnapshotBitmap { bmp ->
-            if (bmp != null && tabId == uiState.value.mediaTabId) {
-                _mediaTabSnapshot.value = bmp
+            if (tabId == uiState.value.mediaTabId) {
+                _mediaTabSnapshot.value = copyMediaTabSnapshot(bmp)
             }
             onCaptured(bmp)
         }
@@ -1835,7 +1842,7 @@ class BrowserViewModel(application: Application) :
                 }
 
                 if (preCapturedSnapshot != null) {
-                    _mediaTabSnapshot.value = preCapturedSnapshot
+                    _mediaTabSnapshot.value = copyMediaTabSnapshot(preCapturedSnapshot)
                 } else {
                     sessions[tabId]?.captureSnapshotBitmap { bmp ->
                         if (bmp != null && uiState.value.mediaTabId == tabId) {
