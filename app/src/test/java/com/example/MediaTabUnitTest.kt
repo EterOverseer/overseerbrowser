@@ -68,15 +68,15 @@ class MediaTabUnitTest {
         )
 
         assertNotNull(result)
-        result!!
-        assertEquals(active.id, result.nextActiveTabId)
-        assertEquals(youtube.id, result.activeMediaTabId)
-        assertNull(result.createdStartTab)
+        val resolved = result ?: throw AssertionError("Expected a Media Tab move result")
+        assertEquals(active.id, resolved.nextActiveTabId)
+        assertEquals(youtube.id, resolved.activeMediaTabId)
+        assertNull(resolved.createdStartTab)
         assertEquals(
             active.groupId,
-            result.updatedWorkspace.tabs.first { it.id == active.id }.groupId,
+            resolved.updatedWorkspace.tabs.first { it.id == active.id }.groupId,
         )
-        val visible = MediaTabManager.visibleWorkspace(result.updatedWorkspace, result.activeMediaTabId)
+        val visible = MediaTabManager.visibleWorkspace(resolved.updatedWorkspace, resolved.activeMediaTabId)
         assertEquals(listOf(active.id, background.id), visible.tabs.map { it.id })
         assertFalse(visible.tabs.any { it.id == youtube.id })
     }
