@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.down
@@ -287,7 +288,8 @@ class MediaSwipeLevelsAndSkipRobolectricTest {
         }
 
         composeRule.onNodeWithTag("media_deck_grab_handle").assertIsDisplayed()
-        composeRule.onNodeWithTag("media_deck_rainbow_equalizer_frame").assertIsDisplayed()
+        composeRule.onNodeWithTag("media_deck_rainbow_equalizer_frame").assertDoesNotExist()
+        composeRule.onNodeWithTag("media_deck_waveform").assertIsDisplayed()
         composeRule.onNodeWithTag("media_deck_swipe_hint").assertIsDisplayed()
         composeRule.onNodeWithTag("media_deck_prev").assertIsEnabled()
         composeRule.onNodeWithTag("media_deck_next").assertIsEnabled()
