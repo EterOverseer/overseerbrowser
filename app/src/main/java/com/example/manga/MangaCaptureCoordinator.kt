@@ -34,6 +34,7 @@ enum class MangaCaptureMode {
 
 enum class MangaFlowStage {
     SCAN_AND_PICK,
+    READ_NOW,
     FORM,
     DOWNLOAD_AND_SAVE,
 }
@@ -607,6 +608,12 @@ class MangaCaptureCoordinator(
         } else {
             onNotify(context.getString(R.string.manga_deduped_none))
         }
+    }
+
+    fun openReadNowPreview() {
+        val current = _state.value
+        if (current.selectedItemsCount == 0 || current.isScrollingScan || current.isImportingZip) return
+        _state.update { it.copy(stage = MangaFlowStage.READ_NOW) }
     }
 
     fun proceedToForm() {

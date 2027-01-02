@@ -278,6 +278,8 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val pendingExtensionPrompt by viewModel.extensionManager.pendingPrompt.collectAsStateWithLifecycle()
     val pendingExtensionOpenUrl by viewModel.extensionManager.pendingOpenUrl.collectAsStateWithLifecycle()
     val extensionStatusMessage by viewModel.extensionManager.statusMessage.collectAsStateWithLifecycle()
+    val mangaExtensionContributions by viewModel.extensionManager.uiContributions.collectAsStateWithLifecycle()
+    val extensionToolbarActions by viewModel.extensionManager.toolbarActions.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val pendingHeaderMessages = remember { mutableStateListOf<BrowserUiEvent.ShowMessage>() }
     var incognitoHeaderNotice by remember { mutableStateOf<String?>(null) }
@@ -2420,6 +2422,9 @@ private fun BrowserOverlayDialogs(
             seriesPresets = seriesPresets,
             suggestedTags = mangaTags,
             libraryUriString = state.settings.mangaLibraryUri,
+            extensionContributions = mangaExtensionContributions,
+            extensionActions = extensionToolbarActions,
+            onExtensionAction = { extensionId -> viewModel.extensionManager.triggerToolbarAction(extensionId) },
             onDismiss = { viewModel.mangaCoordinator.closeOrMinimizeSheet() },
             onQuickScan = { viewModel.refreshQuickMangaScan() },
             onWholePageScan = { viewModel.startWholePageMangaScan() },
@@ -2432,6 +2437,7 @@ private fun BrowserOverlayDialogs(
             onMoveItem = { fromId, toId -> viewModel.mangaCoordinator.moveGridItem(fromId, toId) },
             onRemoveDuplicates = { viewModel.mangaCoordinator.removeDuplicatesBySha256() },
             onProceedToForm = { viewModel.mangaCoordinator.proceedToForm() },
+            onReadNow = { viewModel.mangaCoordinator.openReadNowPreview() },
             onBackToScanGrid = { viewModel.mangaCoordinator.backToScanGrid() },
             onUpdateForm = { transform -> viewModel.mangaCoordinator.updateForm(transform) },
             onApplySeriesPreset = { preset -> viewModel.mangaCoordinator.applySeriesPreset(preset) },

@@ -1296,4 +1296,13 @@
     <string name="settings_menu_preview_hint">ตัวอย่าง · แตะพื้นที่มืดเพื่อปิด</string>
     <string name="menu_burst_more">เลื่อนเพื่อดูเพิ่ม</string>
     <string name="menu_burst_new">ใหม่</string>
+
+    <!-- Manga Read Now preview and compact metadata action -->
+    <string name="manga_read_now_title">Read Now</string>
+    <string name="manga_read_now_button">Read Now (%1$d)</string>
+    <string name="manga_read_now_pages">%1$d selected pages • Review before saving</string>
+    <string name="manga_read_now_page">Page %1$d</string>
+    <string name="manga_read_now_missing_preview">Preview unavailable for this page</string>
+    <string name="manga_read_now_continue">Continue to details and save</string>
+    <string name="manga_form_button_accessibility">Enter manga details</string>
 </resources>
