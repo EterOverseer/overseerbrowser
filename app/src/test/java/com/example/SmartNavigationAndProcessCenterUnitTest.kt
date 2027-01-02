@@ -74,11 +74,13 @@ class SmartNavigationAndProcessCenterUnitTest {
             )
         }
 
-        // MENU swipe up opens Settings; HOME swipe up defaults to INCOGNITO; others NONE
+        // MENU opens Settings; HOME opens Incognito; Tabs opens YouTube.
+        // Media Player remains locked to NONE to avoid colliding with player gestures.
         defaults.bottomBarIds.forEach { buttonId ->
             val expectedSwipeUp = when (buttonId) {
                 BrowserActionId.MENU.id -> BrowserActionId.SETTINGS.id
                 BrowserActionId.HOME.id -> BrowserActionId.INCOGNITO.id
+                BrowserActionId.TABS.id -> BrowserActionId.YOUTUBE.id
                 else -> BrowserActionId.NONE.id
             }
             assertEquals(
