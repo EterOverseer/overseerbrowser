@@ -24,6 +24,8 @@ import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebRequestError
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -42,6 +44,7 @@ class GeckoExtensionManager private constructor(
         private const val KEY_SOURCES = "extension_sources_json"
         private const val KEY_APPROVED_PERMS = "approved_permissions_json"
         private const val KEY_POPUP_CAPABILITY = "popup_capability_json"
+        private const val KEY_UI_CONTRIBUTIONS = "ui_contributions_json_v1"
         private const val KEY_FAILED_EXTS = "failed_installs_json"
         private const val KEY_BUNDLED_UBLOCK_PROVISIONED = "bundled_ublock_provisioned_v1"
         private const val KEY_BUNDLED_UBLOCK_USER_REMOVED = "bundled_ublock_user_removed_v1"
@@ -93,6 +96,10 @@ class GeckoExtensionManager private constructor(
 
     private val _toolbarActions = MutableStateFlow<List<ExtensionToolbarAction>>(emptyList())
     val toolbarActions: StateFlow<List<ExtensionToolbarAction>> = _toolbarActions.asStateFlow()
+
+    private val uiContributionsByExtension = ConcurrentHashMap<String, List<ExtensionUiContribution>>()
+    private val _uiContributions = MutableStateFlow<List<ExtensionUiContribution>>(emptyList())
+    val uiContributions: StateFlow<List<ExtensionUiContribution>> = _uiContributions.asStateFlow()
 
     private val _pendingPrompt = MutableStateFlow<PendingExtensionPermissionPrompt?>(null)
     val pendingPrompt: StateFlow<PendingExtensionPermissionPrompt?> = _pendingPrompt.asStateFlow()
@@ -316,6 +323,7 @@ class GeckoExtensionManager private constructor(
         sourceMap.remove(extensionId)
         approvedPermsMap.remove(extensionId)
         lastErrors.remove(extensionId)
+        uiContributionsByExtension.remove(extensionId)
     }
 
     fun resolvePermissionPrompt(approved: Boolean) {
@@ -348,7 +356,8 @@ class GeckoExtensionManager private constructor(
                     val list = extensions.orEmpty()
                         .filterNot { GeckoRuntimeProvider.isBuiltInBridgeId(it.id) }
                     val presentIds = list.mapTo(HashSet()) { it.id }
-                    // Prune stale IDs without wiping active entries mid-click
+                    // Prune stale IDs without wiping active entries mid-click.
+                    var removedStaleState = false
                     liveExtensions.keys.filter { it !in presentIds }.forEach { staleId ->
                         if (ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, staleId, removedOrDisabled = true)) {
                             closePopup()
@@ -361,7 +370,9 @@ class GeckoExtensionManager private constructor(
                         livePageActionFlags.remove(staleId)
                         extensionIcons.remove(staleId)
                         actionIcons.remove(staleId)
+                        removedStaleState = uiContributionsByExtension.remove(staleId) != null || removedStaleState
                     }
+                    if (removedStaleState) persistMetadata()
                     list.forEach { ext ->
                         if (!ext.metaData.enabled &&
                             ExtensionActionPolicy.shouldClosePopup(_activePopup.value?.extensionId, ext.id, removedOrDisabled = true)
@@ -493,6 +504,13 @@ class GeckoExtensionManager private constructor(
         _toolbarActions.value = mapped
             .filter { it.enabled }
             .mapNotNull { it.toolbarAction }
+
+        val enabledIds = mapped.filter { it.enabled }.mapTo(HashSet()) { it.id }
+        _uiContributions.value = uiContributionsByExtension
+            .filterKeys { it in enabledIds && liveActions.containsKey(it) }
+            .values
+            .flatten()
+            .sortedWith(compareBy<ExtensionUiContribution>({ it.surfaceId }, { it.extensionId.lowercase() }, { it.contributionId.lowercase() }))
     }
 
     private fun decodeExtensionIconIfNeeded(ext: WebExtension) {
@@ -918,30 +936,103 @@ class GeckoExtensionManager private constructor(
             _statusMessage.value = "No downloadable XPI URL provided by AMO for ${addon.name}."
             return
         }
+        if (Uri.parse(xpiUrl).scheme != "https") {
+            _statusMessage.value = "Blocked non-HTTPS add-on download URL."
+            return
+        }
+
         pendingInstallSource = ExtensionInstallSource.AMO
         _isBusy.value = true
         _statusMessage.value = "Downloading & verifying ${addon.name}..."
-        try {
-            controller.install(xpiUrl).accept(
-                { ext ->
-                    _isBusy.value = false
-                    if (ext != null) {
-                        sourceMap[ext.id] = ExtensionInstallSource.AMO
-                        lastErrors.remove(ext.id)
-                        persistMetadata()
-                        _statusMessage.value = "Installed ${ext.metaData.name ?: addon.name}"
-                        refreshInstalledExtensions()
+        scope.launch(Dispatchers.IO) {
+            val cacheDir = File(context.cacheDir, "xpi_imports").apply { mkdirs() }
+            val tempFile = File(cacheDir, "${UUID.randomUUID()}.xpi")
+            try {
+                val connection = URL(xpiUrl).openConnection()
+                connection.connectTimeout = 20_000
+                connection.readTimeout = 40_000
+                connection.useCaches = false
+                if (connection is HttpURLConnection) {
+                    connection.instanceFollowRedirects = true
+                    val status = connection.responseCode
+                    if (status !in 200..299) {
+                        throw IllegalStateException("Add-on download returned HTTP $status")
                     }
-                },
-                { err ->
+                    if (connection.url.protocol != "https") {
+                        throw IllegalStateException("Add-on download redirected away from HTTPS")
+                    }
+                }
+
+                connection.getInputStream().use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var totalBytes = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            totalBytes += count
+                            if (totalBytes > 100L * 1024L * 1024L) {
+                                throw IllegalStateException("XPI download exceeds the 100 MB size limit")
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+
+                val preview = tempFile.inputStream().use { stream ->
+                    when (val validation = XpiValidator.validateStream(stream)) {
+                        is XpiValidationResult.Valid -> validation.preview
+                        is XpiValidationResult.Unsigned ->
+                            throw IllegalStateException(validation.reason)
+                        is XpiValidationResult.Invalid ->
+                            throw IllegalStateException(validation.reason)
+                    }
+                }
+
+                val fileUri = Uri.fromFile(tempFile).toString()
+                scope.launch(Dispatchers.Main.immediate) {
+                    try {
+                        controller.install(fileUri).accept(
+                            { ext ->
+                                _isBusy.value = false
+                                tempFile.delete()
+                                if (ext != null) {
+                                    sourceMap[ext.id] = ExtensionInstallSource.AMO
+                                    preview.hasDeclaredPopup?.let { declared ->
+                                        popupCapabilityMap[ext.id] = declared
+                                    }
+                                    uiContributionsByExtension[ext.id] =
+                                        if (preview.id == ext.id) {
+                                            preview.uiContributions.filter { ExtensionUiContributionPolicy.isValid(it) }
+                                        } else {
+                                            emptyList()
+                                        }
+                                    lastErrors.remove(ext.id)
+                                    persistMetadata()
+                                    _statusMessage.value = "Installed ${ext.metaData.name ?: addon.name}"
+                                    refreshInstalledExtensions()
+                                }
+                            },
+                            { err ->
+                                _isBusy.value = false
+                                tempFile.delete()
+                                val reason = mapThrowable(err)
+                                _statusMessage.value = "Install failed: $reason"
+                            },
+                        )
+                    } catch (t: Throwable) {
+                        _isBusy.value = false
+                        tempFile.delete()
+                        _statusMessage.value = "Install failed: ${t.message ?: "GeckoView error"}"
+                    }
+                }
+            } catch (t: Throwable) {
+                tempFile.delete()
+                scope.launch(Dispatchers.Main.immediate) {
                     _isBusy.value = false
-                    val reason = mapThrowable(err)
-                    _statusMessage.value = "Install failed: $reason"
-                },
-            )
-        } catch (t: Throwable) {
-            _isBusy.value = false
-            _statusMessage.value = "Install failed: ${t.message ?: "GeckoView error"}"
+                    _statusMessage.value = "Install failed: ${t.message ?: "download or XPI validation error"}"
+                }
+            }
         }
     }
 
@@ -980,6 +1071,9 @@ class GeckoExtensionManager private constructor(
                                     preview.hasDeclaredPopup?.let { declared ->
                                         popupCapabilityMap[ext.id] = declared
                                     }
+                                    uiContributionsByExtension[ext.id] = preview.uiContributions
+                                        .map { it.copy(extensionId = ext.id) }
+                                        .filter { ExtensionUiContributionPolicy.isValid(it) }
                                     lastErrors.remove(ext.id)
                                     persistMetadata()
                                     _statusMessage.value = "Installed ${ext.metaData.name ?: preview.name}"
@@ -1281,6 +1375,34 @@ class GeckoExtensionManager private constructor(
                 popupCapabilityMap[id] = json.optBoolean(id)
             }
         }
+        runCatching {
+            val rawContributions = prefs.getString(KEY_UI_CONTRIBUTIONS, null) ?: return@runCatching
+            val root = JSONObject(rawContributions)
+            val extensionKeys = root.keys()
+            while (extensionKeys.hasNext()) {
+                val extensionId = extensionKeys.next()
+                val entries = root.optJSONArray(extensionId) ?: continue
+                val parsed = ArrayList<ExtensionUiContribution>()
+                for (index in 0 until entries.length()) {
+                    val entry = entries.optJSONObject(index) ?: continue
+                    val mode = ExtensionUiContributionMode.fromManifestValue(entry.optString("mode")) ?: continue
+                    val contribution = ExtensionUiContribution(
+                        extensionId = extensionId,
+                        contributionId = entry.optString("id"),
+                        surfaceId = entry.optString("surface"),
+                        mode = mode,
+                        title = entry.optString("title"),
+                        targetActionId = entry.optString("target").takeIf { it.isNotBlank() },
+                    )
+                    if (ExtensionUiContributionPolicy.isValid(contribution) &&
+                        contribution.surfaceId == ExtensionUiSurfaces.MANGA_SAVE_ACTIONS
+                    ) {
+                        parsed += contribution
+                    }
+                }
+                if (parsed.isNotEmpty()) uiContributionsByExtension[extensionId] = parsed.distinctBy { it.runtimeId }
+            }
+        }
     }
 
     private fun persistMetadata() {
@@ -1295,10 +1417,26 @@ class GeckoExtensionManager private constructor(
         }
         val popupCapsJson = JSONObject()
         popupCapabilityMap.forEach { (id, hasPopup) -> popupCapsJson.put(id, hasPopup) }
+        val contributionsJson = JSONObject()
+        uiContributionsByExtension.forEach { (extensionId, contributions) ->
+            val entries = JSONArray()
+            contributions.forEach { contribution ->
+                entries.put(
+                    JSONObject()
+                        .put("id", contribution.contributionId)
+                        .put("surface", contribution.surfaceId)
+                        .put("mode", contribution.mode.manifestValue)
+                        .put("title", contribution.title)
+                        .put("target", contribution.targetActionId ?: ""),
+                )
+            }
+            contributionsJson.put(extensionId, entries)
+        }
         prefs.edit()
             .putString(KEY_SOURCES, sourcesJson.toString())
             .putString(KEY_APPROVED_PERMS, permsJson.toString())
             .putString(KEY_POPUP_CAPABILITY, popupCapsJson.toString())
+            .putString(KEY_UI_CONTRIBUTIONS, contributionsJson.toString())
             .apply()
     }
 

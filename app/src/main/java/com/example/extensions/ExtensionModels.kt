@@ -128,6 +128,7 @@ data class XpiManifestPreview(
     val entryCount: Int,
     val totalBytes: Long,
     val hasDeclaredPopup: Boolean? = null,
+    val uiContributions: List<ExtensionUiContribution> = emptyList(),
 )
 
 sealed interface XpiValidationResult {

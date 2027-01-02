@@ -19,9 +19,11 @@ object XpiValidator {
     private const val MAX_ENTRY_COUNT = 2000
     private const val MAX_TOTAL_UNCOMPRESSED_BYTES = 100L * 1024L * 1024L // 100 MB
     private const val MAX_MANIFEST_BYTES = 2L * 1024L * 1024L // 2 MB
+    private const val MAX_OVERSEER_BYTES = 128L * 1024L // 128 KB
 
     fun validateStream(input: InputStream): XpiValidationResult {
         var manifestJson: String? = null
+        var overseerJson: String? = null
         var hasMozillaSf = false
         var hasMozillaRsa = false
         var hasCoseSig = false
@@ -48,23 +50,29 @@ object XpiValidator {
                         lower == "meta-inf/cose.sig" -> hasCoseSig = true
                     }
 
-                    if (lower == "manifest.json" && !entry.isDirectory) {
+                    if ((lower == "manifest.json" || lower == "overseer.json") && !entry.isDirectory) {
                         val out = ByteArrayOutputStream()
                         var readTotal = 0L
+                        val maxEntryBytes = if (lower == "manifest.json") MAX_MANIFEST_BYTES else MAX_OVERSEER_BYTES
                         while (true) {
                             val read = zis.read(buffer)
                             if (read <= 0) break
                             readTotal += read
                             totalBytes += read
-                            if (readTotal > MAX_MANIFEST_BYTES) {
-                                return XpiValidationResult.Invalid("manifest.json exceeds 2 MB limit.")
+                            if (readTotal > maxEntryBytes) {
+                                val entryName = if (lower == "manifest.json") "manifest.json" else "overseer.json"
+                                return XpiValidationResult.Invalid("$entryName exceeds its safety size limit.")
                             }
                             if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
                                 return XpiValidationResult.Invalid("XPI uncompressed size exceeds 100 MB safety limit.")
                             }
                             out.write(buffer, 0, read)
                         }
-                        manifestJson = out.toString("UTF-8")
+                        if (lower == "manifest.json") {
+                            manifestJson = out.toString("UTF-8")
+                        } else {
+                            overseerJson = out.toString("UTF-8")
+                        }
                     } else if (!entry.isDirectory) {
                         while (true) {
                             val read = zis.read(buffer)
@@ -140,6 +148,7 @@ object XpiValidator {
             entryCount = entryCount,
             totalBytes = totalBytes,
             hasDeclaredPopup = hasDeclaredPopup,
+            uiContributions = parseOverseerContributions(overseerJson, effectiveId),
         )
 
         return if (hasSignature) {
@@ -151,6 +160,44 @@ object XpiValidator {
                     "Standard GeckoView releases enforce Mozilla Add-on signing and will reject unsigned XPI installations.",
             )
         }
+    }
+
+    private fun parseOverseerContributions(
+        rawJson: String?,
+        extensionId: String,
+    ): List<ExtensionUiContribution> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        val root = runCatching { JSONObject(rawJson) }.getOrNull() ?: return emptyList()
+        if (root.optInt("apiVersion", 0) != 1) return emptyList()
+        val entries = root.optJSONArray("contributions") ?: return emptyList()
+        if (entries.length() > 64) return emptyList()
+
+        val parsed = ArrayList<ExtensionUiContribution>()
+        val seenIds = HashSet<String>()
+        for (index in 0 until entries.length()) {
+            val item = entries.optJSONObject(index) ?: continue
+            val contributionId = item.optString("id").trim()
+            if (contributionId.isBlank() || !seenIds.add(contributionId)) continue
+            val surfaceId = item.optString("surface").trim()
+            val mode = ExtensionUiContributionMode.fromManifestValue(item.optString("mode"))
+                ?: continue
+            val title = item.optString("title").trim().take(80)
+            val target = item.optString("target").trim().takeIf { it.isNotEmpty() }
+            val contribution = ExtensionUiContribution(
+                extensionId = extensionId,
+                contributionId = contributionId,
+                surfaceId = surfaceId,
+                mode = mode,
+                title = title,
+                targetActionId = target,
+            )
+            if (ExtensionUiContributionPolicy.isValid(contribution) &&
+                surfaceId == ExtensionUiSurfaces.MANGA_SAVE_ACTIONS
+            ) {
+                parsed += contribution
+            }
+        }
+        return parsed
     }
 
     private fun jsonArrayToList(array: JSONArray?): List<String> {

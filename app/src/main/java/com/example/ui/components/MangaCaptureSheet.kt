@@ -19,12 +19,16 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -38,6 +42,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -88,6 +94,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.db.MangaTagEntity
 import com.example.data.db.SeriesPresetEntity
+import com.example.extensions.ExtensionToolbarAction
+import com.example.extensions.ExtensionUiContribution
+import com.example.extensions.ExtensionUiContributionPolicy
+import com.example.extensions.ExtensionUiSurfaces
+import com.example.extensions.MangaSaveActionIds
 import com.example.manga.ConflictResolution
 import com.example.manga.DetectedImageType
 import com.example.manga.MangaCaptureMode
@@ -130,10 +141,15 @@ fun MangaCaptureDialog(
     onResolveConflict: (ConflictResolution) -> Unit,
     onBackToForm: () -> Unit,
     onFinishAndClose: () -> Unit,
+    onReadNow: () -> Unit = {},
+    extensionContributions: List<ExtensionUiContribution> = emptyList(),
+    extensionActions: List<ExtensionToolbarAction> = emptyList(),
+    onExtensionAction: (String) -> Unit = {},
 ) {
     BackHandler {
         when (state.stage) {
             MangaFlowStage.SCAN_AND_PICK -> onDismiss()
+            MangaFlowStage.READ_NOW -> onBackToScanGrid()
             MangaFlowStage.FORM -> onBackToScanGrid()
             MangaFlowStage.DOWNLOAD_AND_SAVE -> {
                 if (!state.isJobActiveInBackground &&
@@ -171,7 +187,17 @@ fun MangaCaptureDialog(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (state.stage == MangaFlowStage.FORM && state.mode != MangaCaptureMode.EDIT_CBZ_INFO) {
+                    if (state.stage == MangaFlowStage.READ_NOW) {
+                        IconButton(
+                            onClick = onBackToScanGrid,
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back),
+                            )
+                        }
+                    } else if (state.stage == MangaFlowStage.FORM && state.mode != MangaCaptureMode.EDIT_CBZ_INFO) {
                         IconButton(
                             onClick = onBackToScanGrid,
                             modifier = Modifier.minimumInteractiveComponentSize(),
@@ -202,6 +228,7 @@ fun MangaCaptureDialog(
                                 MangaCaptureMode.ZIP_IMPORT -> stringResource(R.string.zip_import_title)
                                 else -> stringResource(R.string.manga_scan_title)
                             }
+                            MangaFlowStage.READ_NOW -> stringResource(R.string.manga_read_now_title)
                             MangaFlowStage.FORM -> when (state.mode) {
                                 MangaCaptureMode.EDIT_CBZ_INFO -> stringResource(R.string.cbz_edit_form_title)
                                 else -> stringResource(R.string.manga_form_title)
@@ -249,6 +276,16 @@ fun MangaCaptureDialog(
                         onMoveItem = onMoveItem,
                         onRemoveDuplicates = onRemoveDuplicates,
                         onProceedToForm = onProceedToForm,
+                        onReadNow = onReadNow,
+                        extensionContributions = extensionContributions,
+                        extensionActions = extensionActions,
+                        onExtensionAction = onExtensionAction,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    MangaFlowStage.READ_NOW -> MangaReadNowPreviewContent(
+                        items = state.scannedItems.filter { it.selected },
+                        onContinueToDetails = onProceedToForm,
                         modifier = Modifier.weight(1f),
                     )
 
@@ -297,9 +334,25 @@ private fun ScanAndPickContent(
     onMoveItem: (String, String) -> Unit,
     onRemoveDuplicates: () -> Unit,
     onProceedToForm: () -> Unit,
+    onReadNow: () -> Unit,
+    extensionContributions: List<ExtensionUiContribution>,
+    extensionActions: List<ExtensionToolbarAction>,
+    onExtensionAction: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val visibleItems = state.visibleGridItems
+    val availableExtensionIds = remember(extensionActions) { extensionActions.mapTo(HashSet()) { it.extensionId } }
+    val activeContributions = remember(extensionContributions, availableExtensionIds) {
+        extensionContributions.filter { it.extensionId in availableExtensionIds }
+    }
+    val extensionResolution = remember(activeContributions) {
+        ExtensionUiContributionPolicy.resolve(activeContributions, ExtensionUiSurfaces.MANGA_SAVE_ACTIONS)
+    }
+    val extensionActionsById = remember(extensionActions) { extensionActions.associateBy { it.extensionId } }
+    val extraExtensionActions = remember(extensionResolution) {
+        (extensionResolution.additions + extensionResolution.replacementConflicts.values.flatten())
+            .distinctBy { it.runtimeId }
+    }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragPointerOffset by remember { mutableStateOf(Offset.Zero) }
@@ -343,7 +396,15 @@ private fun ScanAndPickContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
+                val quickScanReplacement = extensionResolution.replacements[MangaSaveActionIds.QUICK_SCAN]
+                if (!state.isScrollingScan && quickScanReplacement != null) {
+                    ExtensionContributionButton(
+                        contribution = quickScanReplacement,
+                        toolbarAction = extensionActionsById[quickScanReplacement.extensionId],
+                        onClick = onExtensionAction,
+                        modifier = Modifier.testTag("manga_quick_scan_button"),
+                    )
+                } else OutlinedButton(
                     onClick = onQuickScan,
                     enabled = !state.isScrollingScan,
                     modifier = Modifier.testTag("manga_quick_scan_button"),
@@ -371,7 +432,15 @@ private fun ScanAndPickContent(
                         Text(stringResource(R.string.manga_scan_stop))
                     }
                 } else {
-                    Button(
+                    val wholePageReplacement = extensionResolution.replacements[MangaSaveActionIds.WHOLE_PAGE_SCAN]
+                    if (wholePageReplacement != null) {
+                        ExtensionContributionButton(
+                            contribution = wholePageReplacement,
+                            toolbarAction = extensionActionsById[wholePageReplacement.extensionId],
+                            onClick = onExtensionAction,
+                            modifier = Modifier.testTag("manga_whole_scan_button"),
+                        )
+                    } else Button(
                         onClick = onWholePageScan,
                         modifier = Modifier.testTag("manga_whole_scan_button"),
                     ) {
@@ -382,6 +451,25 @@ private fun ScanAndPickContent(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.manga_scan_whole_page))
+                    }
+                }
+            }
+
+            if (extraExtensionActions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    extraExtensionActions.forEach { contribution ->
+                        ExtensionContributionButton(
+                            contribution = contribution,
+                            toolbarAction = extensionActionsById[contribution.extensionId],
+                            onClick = onExtensionAction,
+                        )
                     }
                 }
             }
@@ -652,7 +740,7 @@ private fun ScanAndPickContent(
             }
         }
 
-        // Bottom summary & Next button
+        // Keep the metadata form secondary and make Read Now the primary review path.
         Surface(
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 3.dp,
@@ -668,19 +756,202 @@ private fun ScanAndPickContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                val canReviewSelection = state.selectedItemsCount > 0 &&
+                    !state.isScrollingScan &&
+                    !state.isProbing &&
+                    !state.isImportingZip
+
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = onProceedToForm,
-                    enabled = state.selectedItemsCount > 0 &&
-                        !state.isScrollingScan &&
-                        !state.isImportingZip,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("manga_next_form_button"),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.manga_next_form, state.selectedItemsCount))
+                    val formReplacement = extensionResolution.replacements[MangaSaveActionIds.PROCEED_TO_FORM]
+                    if (formReplacement != null) {
+                        ExtensionContributionButton(
+                            contribution = formReplacement,
+                            toolbarAction = extensionActionsById[formReplacement.extensionId],
+                            onClick = onExtensionAction,
+                            modifier = Modifier.testTag("manga_next_form_button"),
+                        )
+                    } else {
+                        IconButton(
+                            onClick = onProceedToForm,
+                            enabled = canReviewSelection,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .testTag("manga_next_form_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = stringResource(R.string.manga_form_button_accessibility),
+                            )
+                        }
+                    }
+
+                    val readNowReplacement = extensionResolution.replacements[MangaSaveActionIds.READ_NOW]
+                    if (readNowReplacement != null) {
+                        ExtensionContributionButton(
+                            contribution = readNowReplacement,
+                            toolbarAction = extensionActionsById[readNowReplacement.extensionId],
+                            onClick = onExtensionAction,
+                            primary = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .testTag("manga_read_now_button"),
+                        )
+                    } else {
+                        Button(
+                            onClick = onReadNow,
+                            enabled = canReviewSelection,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .testTag("manga_read_now_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Visibility,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.manga_read_now_button, state.selectedItemsCount))
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtensionContributionButton(
+    contribution: ExtensionUiContribution,
+    toolbarAction: ExtensionToolbarAction?,
+    onClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+) {
+    if (primary) {
+        Button(
+            onClick = { onClick(contribution.extensionId) },
+            enabled = toolbarAction?.isEnabled == true,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+            modifier = modifier.heightIn(min = 40.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Extension,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = contribution.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        OutlinedButton(
+            onClick = { onClick(contribution.extensionId) },
+            enabled = toolbarAction?.isEnabled == true,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+            modifier = modifier.heightIn(min = 40.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Extension,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = contribution.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MangaReadNowPreviewContent(
+    items: List<ScannedImageItem>,
+    onContinueToDetails: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Text(
+            text = stringResource(R.string.manga_read_now_pages, items.size),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("manga_read_now_preview"),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            lazyItemsIndexed(items, key = { _, item -> item.id }) { pageIndex, item ->
+                val file = item.localProbeFile
+                val previewBitmap by produceState<ImageBitmap?>(
+                    initialValue = null,
+                    key1 = file?.absolutePath,
+                ) {
+                    value = withContext(Dispatchers.IO) {
+                        file?.takeIf { it.isFile && it.length() > 0L }?.let {
+                            decodeSampledThumbnail(it, 1800)
+                        }
+                    }
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.manga_read_now_page, pageIndex + 1),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                    )
+                    if (previewBitmap != null) {
+                        Image(
+                            bitmap = previewBitmap!!,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(TsRadius.chip),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.manga_read_now_missing_preview),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(24.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Button(
+                onClick = onContinueToDetails,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .height(48.dp)
+                    .testTag("manga_read_now_continue"),
+            ) {
+                Text(stringResource(R.string.manga_read_now_continue))
             }
         }
     }

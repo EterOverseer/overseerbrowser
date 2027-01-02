@@ -2196,6 +2196,8 @@ private fun BrowserOverlayDialogs(
     val readerState by viewModel.readerState.collectAsStateWithLifecycle()
     val seriesPresets by viewModel.seriesPresets.collectAsStateWithLifecycle()
     val mangaTags by viewModel.mangaTags.collectAsStateWithLifecycle()
+    val mangaExtensionContributions by viewModel.extensionManager.uiContributions.collectAsStateWithLifecycle()
+    val extensionToolbarActions by viewModel.extensionManager.toolbarActions.collectAsStateWithLifecycle()
     val quickConverterState by viewModel.quickConverterState.collectAsStateWithLifecycle()
     val seriesEditState by viewModel.seriesEditState.collectAsStateWithLifecycle()
     val cbzReformatState by viewModel.cbzReformatState.collectAsStateWithLifecycle()
@@ -2420,6 +2422,9 @@ private fun BrowserOverlayDialogs(
             seriesPresets = seriesPresets,
             suggestedTags = mangaTags,
             libraryUriString = state.settings.mangaLibraryUri,
+            extensionContributions = mangaExtensionContributions,
+            extensionActions = extensionToolbarActions,
+            onExtensionAction = { extensionId -> viewModel.extensionManager.triggerToolbarAction(extensionId) },
             onDismiss = { viewModel.mangaCoordinator.closeOrMinimizeSheet() },
             onQuickScan = { viewModel.refreshQuickMangaScan() },
             onWholePageScan = { viewModel.startWholePageMangaScan() },
@@ -2432,6 +2437,7 @@ private fun BrowserOverlayDialogs(
             onMoveItem = { fromId, toId -> viewModel.mangaCoordinator.moveGridItem(fromId, toId) },
             onRemoveDuplicates = { viewModel.mangaCoordinator.removeDuplicatesBySha256() },
             onProceedToForm = { viewModel.mangaCoordinator.proceedToForm() },
+            onReadNow = { viewModel.mangaCoordinator.openReadNowPreview() },
             onBackToScanGrid = { viewModel.mangaCoordinator.backToScanGrid() },
             onUpdateForm = { transform -> viewModel.mangaCoordinator.updateForm(transform) },
             onApplySeriesPreset = { preset -> viewModel.mangaCoordinator.applySeriesPreset(preset) },
