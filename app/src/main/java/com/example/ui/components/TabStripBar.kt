@@ -82,6 +82,7 @@ import com.example.R
 import com.example.browser.BarHeightRegistry
 import com.example.browser.BrowserBarBlock
 import com.example.browser.MediaTabManager
+import com.example.browser.TabGroupManager
 import com.example.browser.TabStripDropAction
 import com.example.browser.TabStripEntry
 import com.example.browser.UrlUtils
@@ -150,6 +151,7 @@ fun TabStripBar(
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var rowBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
     var draggedTabId by remember { mutableStateOf<Long?>(null) }
+    var draggedGroupId by remember { mutableStateOf<Long?>(null) }
     var draggingToMediaPlayer by remember { mutableStateOf(false) }
     var draggingToDropDock by remember { mutableStateOf(false) }
     var draggingToClose by remember { mutableStateOf(false) }
@@ -197,6 +199,70 @@ fun TabStripBar(
         allTabs.mapIndexed { index, tab -> tab.id to index }.toMap()
     }
     val currentFlatIndexByTabId by rememberUpdatedState(flatIndexByTabId)
+
+    fun resolveGroupDropCandidate(pointerWindowX: Float, sourceGroupId: Long): StripDropCandidate {
+        val entriesSnapshot = currentEntries.filterNot { it is TabStripEntry.GroupedChildTab }
+        val tabsSnapshot = currentAllTabs
+        val indexMap = currentFlatIndexByTabId
+        val rects = entriesSnapshot.mapNotNull { entry ->
+            itemBounds[entry.stableKey]?.let { entry to it }
+        }.sortedBy { it.second.left }
+
+        if (rects.isEmpty()) {
+            return StripDropCandidate(
+                action = TabStripDropAction.MoveGroupBeforeIndex(sourceGroupId, 0),
+                highlightedEntryKey = null,
+            )
+        }
+
+        val hit = rects.firstOrNull { (_, rect) ->
+            pointerWindowX >= rect.left && pointerWindowX <= rect.right
+        }
+        if (hit == null) {
+            return if (pointerWindowX < rects.first().second.left) {
+                StripDropCandidate(
+                    action = TabStripDropAction.MoveGroupBeforeIndex(sourceGroupId, 0),
+                    highlightedEntryKey = null,
+                    insertionEntryKey = rects.first().first.stableKey,
+                    insertionSide = InsertionSide.LEFT,
+                )
+            } else {
+                StripDropCandidate(
+                    action = TabStripDropAction.MoveGroupBeforeIndex(sourceGroupId, tabsSnapshot.size),
+                    highlightedEntryKey = null,
+                    insertionEntryKey = rects.last().first.stableKey,
+                    insertionSide = InsertionSide.RIGHT,
+                )
+            }
+        }
+
+        val (entry, rect) = hit
+        val before = pointerWindowX < rect.center.x
+        val targetIndex = when (entry) {
+            is TabStripEntry.StandaloneTab -> {
+                val index = indexMap[entry.tab.id] ?: 0
+                if (before) index else index + 1
+            }
+            is TabStripEntry.GroupChip -> {
+                val first = entry.tabs.firstOrNull()?.let { indexMap[it.id] } ?: 0
+                if (entry.group.id == sourceGroupId) {
+                    first
+                } else {
+                    val last = entry.tabs.lastOrNull()?.let { indexMap[it.id] } ?: first
+                    if (before) first else last + 1
+                }
+            }
+            is TabStripEntry.GroupedChildTab -> 0
+        }
+        return StripDropCandidate(
+            action = TabStripDropAction.MoveGroupBeforeIndex(sourceGroupId, targetIndex),
+            highlightedEntryKey = null,
+            insertionEntryKey = entry.stableKey.takeUnless {
+                entry is TabStripEntry.GroupChip && entry.group.id == sourceGroupId
+            },
+            insertionSide = if (before) InsertionSide.LEFT else InsertionSide.RIGHT,
+        )
+    }
 
     fun resolveDropCandidate(
         pointerWindowX: Float,
@@ -333,7 +399,7 @@ fun TabStripBar(
     }
 
     // Smooth horizontal edge auto-scroll while dragging near viewport edges
-    LaunchedEffect(draggedTabId) {
+    LaunchedEffect(draggedTabId, draggedGroupId) {
         while (draggedTabId != null) {
             val pointer = dragPointerInWindow
             val bounds = rowBoundsInWindow
@@ -348,7 +414,12 @@ fun TabStripBar(
                 if (delta != 0f) {
                     val consumed = listState.scrollBy(delta)
                     if (consumed != 0f) {
-                        activeDropCandidate = resolveDropCandidate(pointer.x, activeDragId)
+                        val groupId = draggedGroupId
+                        activeDropCandidate = if (groupId != null) {
+                            resolveGroupDropCandidate(pointer.x, groupId)
+                        } else {
+                            resolveDropCandidate(pointer.x, activeDragId)
+                        }
                     }
                 }
             }
@@ -358,15 +429,10 @@ fun TabStripBar(
 
     // Auto-scroll strip so active tab is fully visible (centered when possible).
     // Never scrolls while dragging a tab or when the tab is already fully visible.
-    LaunchedEffect(activeTabId, entries, draggedTabId, reducedMotion) {
+    LaunchedEffect(activeTabId, primaryEntries, draggedTabId, reducedMotion) {
         if (draggedTabId != null) return@LaunchedEffect
-        val targetIndex = entries.indexOfFirst { entry ->
-            when (entry) {
-                is TabStripEntry.StandaloneTab -> entry.tab.id == activeTabId
-                is TabStripEntry.GroupedChildTab -> entry.tab.id == activeTabId
-                is TabStripEntry.GroupChip -> entry.tabs.any { it.id == activeTabId }
-            }
-        }
+        // LazyRow renders primaryEntries only; expanded child rows must not affect its indices.
+        val targetIndex = TabGroupManager.indexOfPrimaryStripEntryForTab(primaryEntries, activeTabId)
         if (targetIndex < 0) return@LaunchedEffect
 
         val layoutInfo = listState.layoutInfo
@@ -541,6 +607,7 @@ fun TabStripBar(
                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     val bounds = itemBounds[memberStableKey] ?: Rect.Zero
                                                     draggedTabId = latestMember.id
+                                                    draggedGroupId = null
                                                     draggingToMediaPlayer = false
                                                     draggingToDropDock = false
                                                     draggingToClose = false
@@ -653,11 +720,73 @@ fun TabStripBar(
                                 var menuOpen by remember(entry.group.id) { mutableStateOf(false) }
                                 val isDropHighlighted =
                                     activeDropCandidate?.highlightedEntryKey == entry.stableKey
+                                val isGroupDragged = draggedGroupId == entry.group.id
+                                val currentGroupEntry by rememberUpdatedState(entry)
 
                                 Box(
                                     modifier = Modifier
                                         .onGloballyPositioned { coords ->
                                             itemBounds[entry.stableKey] = coords.boundsInWindow()
+                                        }
+                                        .pointerInput(entry.group.id) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { localOffset ->
+                                                    val latestGroup = currentGroupEntry
+                                                    val sourceTabId = latestGroup.tabs.firstOrNull()?.id
+                                                    if (sourceTabId != null) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        val bounds = itemBounds[latestGroup.stableKey] ?: Rect.Zero
+                                                        draggedGroupId = latestGroup.group.id
+                                                        draggedTabId = sourceTabId
+                                                        draggingToMediaPlayer = false
+                                                        draggingToDropDock = false
+                                                        draggingToClose = false
+                                                        val startWindow = Offset(
+                                                            bounds.left + localOffset.x,
+                                                            bounds.top + localOffset.y,
+                                                        )
+                                                        dragPointerInWindow = startWindow
+                                                        activeDropCandidate = resolveGroupDropCandidate(
+                                                            startWindow.x, latestGroup.group.id,
+                                                        )
+                                                    }
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    val groupId = draggedGroupId
+                                                    if (groupId != null) {
+                                                        val next = (dragPointerInWindow ?: Offset.Zero) + dragAmount
+                                                        dragPointerInWindow = next
+                                                        activeDropCandidate = resolveGroupDropCandidate(next.x, groupId)
+                                                    }
+                                                },
+                                                onDragEnd = {
+                                                    val groupId = draggedGroupId
+                                                    val sourceTabId = draggedTabId
+                                                    val candidate = activeDropCandidate
+                                                    draggedTabId = null
+                                                    draggedGroupId = null
+                                                    draggingToMediaPlayer = false
+                                                    draggingToDropDock = false
+                                                    draggingToClose = false
+                                                    dragPointerInWindow = null
+                                                    activeDropCandidate = null
+                                                    if (groupId != null && sourceTabId != null &&
+                                                        candidate?.action is TabStripDropAction.MoveGroupBeforeIndex
+                                                    ) {
+                                                        currentOnApplyDrop(sourceTabId, candidate.action)
+                                                    }
+                                                },
+                                                onDragCancel = {
+                                                    draggedTabId = null
+                                                    draggedGroupId = null
+                                                    draggingToMediaPlayer = false
+                                                    draggingToDropDock = false
+                                                    draggingToClose = false
+                                                    dragPointerInWindow = null
+                                                    activeDropCandidate = null
+                                                },
+                                            )
                                         }
                                         .drawWithContent {
                                             drawContent()
@@ -697,6 +826,11 @@ fun TabStripBar(
                                         modifier = Modifier
                                             .widthIn(min = 76.dp, max = 112.dp)
                                             .heightIn(min = 40.dp)
+                                            .graphicsLayer {
+                                                alpha = if (isGroupDragged) 0.62f else 1f
+                                                scaleX = if (isGroupDragged) 1.04f else 1f
+                                                scaleY = if (isGroupDragged) 1.04f else 1f
+                                            }
                                             .clickable {
                                                 openGroupId = if (openGroupId == entry.group.id) null else entry.group.id
                                             }
@@ -940,6 +1074,7 @@ fun TabStripBar(
                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     val selfRect = itemBounds[currentEntryKey] ?: Rect.Zero
                                                     draggedTabId = latestTab.id
+                                                    draggedGroupId = null
                                                     draggingToMediaPlayer = false
                                                     draggingToDropDock = false
                                                     draggingToClose = false
@@ -1023,6 +1158,7 @@ fun TabStripBar(
                                                     val shouldClose = draggingToClose
                                                     val lastPtr = dragPointerInWindow ?: Offset.Zero
                                                     draggedTabId = null
+                                                    draggedGroupId = null
                                                     draggingToDropDock = false
                                                     draggingToMediaPlayer = false
                                                     draggingToClose = false
@@ -1065,6 +1201,7 @@ fun TabStripBar(
                                                     val wasDockDrag = draggingToDropDock
                                                     val wasMediaDrag = draggingToMediaPlayer
                                                     draggedTabId = null
+                                                    draggedGroupId = null
                                                     draggingToDropDock = false
                                                     draggingToMediaPlayer = false
                                                     draggingToClose = false

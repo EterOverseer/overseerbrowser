@@ -403,4 +403,58 @@ class BrowserLayoutAndTabsUnitTest {
         assertEquals(92, state.gridScrollOffset)
         assertEquals("SeriesB", state.selectedGridSeriesFolder)
     }
+
+    @Test
+    fun `expanded group children do not shift top strip selection indices`() {
+        val group = TabGroupEntity(id = 90L, title = "Reading", isExpanded = true, position = 0)
+        val workspace = TabWorkspaceState(
+            tabs = listOf(
+                TabEntity(id = 1L, url = "https://a.test", title = "A", position = 0, groupId = 90L),
+                TabEntity(id = 2L, url = "https://b.test", title = "B", position = 1, groupId = 90L),
+                TabEntity(id = 3L, url = "https://c.test", title = "C", position = 2),
+            ),
+            groups = listOf(group),
+        )
+        val entries = TabGroupManager.buildStripEntries(workspace, activeTabId = 2L)
+        assertEquals(0, TabGroupManager.indexOfPrimaryStripEntryForTab(entries, 2L))
+        assertEquals(1, TabGroupManager.indexOfPrimaryStripEntryForTab(entries, 3L))
+        assertEquals(-1, TabGroupManager.indexOfPrimaryStripEntryForTab(entries, 999L))
+    }
+
+    @Test
+    fun `moving a group reorders its entire block and preserves membership`() {
+        val firstGroup = TabGroupEntity(id = 10L, title = "First", isExpanded = true, position = 0)
+        val secondGroup = TabGroupEntity(id = 20L, title = "Second", isExpanded = false, position = 2)
+        val workspace = TabWorkspaceState(
+            tabs = listOf(
+                TabEntity(id = 1L, url = "https://a.test", title = "A", position = 0, groupId = 10L),
+                TabEntity(id = 2L, url = "https://b.test", title = "B", position = 1, groupId = 10L),
+                TabEntity(id = 3L, url = "https://c.test", title = "C", position = 2),
+                TabEntity(id = 4L, url = "https://d.test", title = "D", position = 3, groupId = 20L),
+                TabEntity(id = 5L, url = "https://e.test", title = "E", position = 4, groupId = 20L),
+                TabEntity(id = 6L, url = "https://f.test", title = "F", position = 5),
+            ),
+            groups = listOf(firstGroup, secondGroup),
+        )
+        val moved = TabGroupManager.applyStripDrop(
+            state = workspace,
+            draggedTabId = 1L,
+            action = TabStripDropAction.MoveGroupBeforeIndex(groupId = 10L, flatTabIndex = 6),
+        )
+        assertEquals(listOf(3L, 4L, 5L, 6L, 1L, 2L), moved.tabs.map { it.id })
+        assertEquals(listOf(1L, 2L), moved.tabs.filter { it.groupId == 10L }.map { it.id })
+        assertEquals(listOf(4L, 5L), moved.tabs.filter { it.groupId == 20L }.map { it.id })
+    }
+
+    @Test
+    fun `closing a tab selects the immediate right neighbour then falls back left`() {
+        val remaining = listOf(
+            TabEntity(id = 1L, url = "https://a.test", title = "A", position = 0),
+            TabEntity(id = 3L, url = "https://c.test", title = "C", position = 1),
+            TabEntity(id = 4L, url = "https://d.test", title = "D", position = 2),
+        )
+        assertEquals(3L, TabGroupManager.nextTabIdAfterClose(remaining, closedTabIndexBeforeClose = 1))
+        assertEquals(4L, TabGroupManager.nextTabIdAfterClose(remaining, closedTabIndexBeforeClose = 3))
+        assertEquals(1L, TabGroupManager.nextTabIdAfterClose(remaining, closedTabIndexBeforeClose = 0))
+    }
 }

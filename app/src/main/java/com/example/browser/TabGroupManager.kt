@@ -55,6 +55,7 @@ sealed interface TabStripDropAction {
     data class ReorderBeforeIndex(val flatTabIndex: Int, val keepGroupId: Long? = null) : TabStripDropAction
     data class DropOntoTab(val targetTabId: Long) : TabStripDropAction
     data class DropOntoGroup(val targetGroupId: Long) : TabStripDropAction
+    data class MoveGroupBeforeIndex(val groupId: Long, val flatTabIndex: Int) : TabStripDropAction
 }
 
 enum class GroupManagementExitAction {
@@ -226,6 +227,32 @@ object TabGroupManager {
         return entries
     }
 
+    /**
+     * Resolves a tab to its item in the top LazyRow. Expanded group children are
+     * represented by their GroupChip because child rows are rendered separately.
+     */
+    fun indexOfPrimaryStripEntryForTab(entries: List<TabStripEntry>, tabId: Long): Int {
+        var primaryIndex = 0
+        entries.forEach { entry ->
+            if (entry is TabStripEntry.GroupedChildTab) return@forEach
+            val matches = when (entry) {
+                is TabStripEntry.StandaloneTab -> entry.tab.id == tabId
+                is TabStripEntry.GroupChip -> entry.tabs.any { it.id == tabId }
+                is TabStripEntry.GroupedChildTab -> false
+            }
+            if (matches) return primaryIndex
+            primaryIndex++
+        }
+        return -1
+    }
+
+    /** Immediate right neighbour after a close; falls back to the left at the end. */
+    fun nextTabIdAfterClose(remainingTabs: List<TabEntity>, closedTabIndexBeforeClose: Int): Long? {
+        return remainingTabs.getOrNull(closedTabIndexBeforeClose)?.id
+            ?: remainingTabs.getOrNull(closedTabIndexBeforeClose - 1)?.id
+            ?: remainingTabs.firstOrNull()?.id
+    }
+
     fun buildSheetEntries(
         state: TabWorkspaceState,
         activeTabId: Long,
@@ -287,6 +314,12 @@ object TabGroupManager {
                 targetFlatIndex = action.flatTabIndex,
                 targetGroupId = action.keepGroupId,
             )
+
+            is TabStripDropAction.MoveGroupBeforeIndex -> moveGroupBeforeIndex(
+                state = state,
+                groupId = action.groupId,
+                targetFlatIndex = action.flatTabIndex,
+            )
         }
     }
 
@@ -312,7 +345,38 @@ object TabGroupManager {
             targetFlatIndex.coerceIn(0, list.size)
         }
         list.add(adjustedTarget, dragged)
-        return normalize(list, normalized.groups)
+        // normalize() sorts by persisted position first; rewrite positions to preserve
+        // the newly requested visual order before normalization.
+        val reordered = list.mapIndexed { index, tab -> tab.copy(position = index) }
+        return normalize(reordered, normalized.groups)
+    }
+
+    /**
+     * Moves all tabs in a group as one contiguous block. The target index is an
+     * insertion boundary in the original normalized tab list, before removal.
+     */
+    fun moveGroupBeforeIndex(
+        state: TabWorkspaceState,
+        groupId: Long,
+        targetFlatIndex: Int,
+    ): TabWorkspaceState {
+        val normalized = normalize(state.tabs, state.groups)
+        if (normalized.groups.none { it.id == groupId }) return normalized
+        val members = normalized.tabs.filter { it.groupId == groupId }
+        if (members.isEmpty()) return normalized
+        val sourceIndex = normalized.tabs.indexOfFirst { it.groupId == groupId }
+        if (sourceIndex < 0) return normalized
+
+        val remaining = normalized.tabs.filterNot { it.groupId == groupId }.toMutableList()
+        val adjustedTarget = (if (targetFlatIndex > sourceIndex) {
+            targetFlatIndex - members.size
+        } else {
+            targetFlatIndex
+        }).coerceIn(0, remaining.size)
+        remaining.addAll(adjustedTarget, members)
+        // normalize() sorts by position, so persist the new list order before calling it.
+        val reordered = remaining.mapIndexed { index, tab -> tab.copy(position = index) }
+        return normalize(reordered, normalized.groups)
     }
 
     /**

@@ -1589,6 +1589,11 @@ class BrowserViewModel(application: Application) :
             val modeIsIncognito = closingTab.isIncognito
             val currentTabs = allTabs.filter { it.isIncognito == modeIsIncognito }
             val currentGroups = allGroups.filter { it.isIncognito == modeIsIncognito }
+            val orderedTabsBeforeClose = TabGroupManager.normalize(
+                tabs = currentTabs.filterNot { it.id == currentMediaId },
+                groups = currentGroups,
+            ).tabs
+            val closedTabIndex = orderedTabsBeforeClose.indexOfFirst { it.id == tabId }
             val wasActive = uiState.value.activeTabId == tabId && isIncognitoModeFlow.value == modeIsIncognito
 
             // Incognito tabs must NOT be written to RecentlyClosedTabsStore (disk)
@@ -1654,7 +1659,11 @@ class BrowserViewModel(application: Application) :
                     modeIsIncognito = modeIsIncognito,
                 )
                 if (wasActive) {
-                    setActiveTabIdForMode(normalizedVisible.tabs.last().id, modeIsIncognito)
+                    val nextTabId = TabGroupManager.nextTabIdAfterClose(
+                        remainingTabs = normalizedVisible.tabs,
+                        closedTabIndexBeforeClose = closedTabIndex,
+                    ) ?: normalizedVisible.tabs.last().id
+                    setActiveTabIdForMode(nextTabId, modeIsIncognito)
                 }
             }
             if (offerUndoSnackbar && !modeIsIncognito) {
@@ -1858,6 +1867,16 @@ class BrowserViewModel(application: Application) :
         val currentMediaId = uiState.value.mediaTabId ?: return
         _isViewingMediaTab.value = true
         com.example.media.MediaEventLog.record("VIEW", "openMediaTabView tab=$currentMediaId")
+    }
+
+    /** Opens YouTube in the dedicated Media Tab when the Media Deck is swiped upward. */
+    fun openYouTubeInMediaTabView() {
+        val mediaTabId = uiState.value.mediaTabId ?: return
+        if (findTabById(mediaTabId) == null) return
+        _isViewingMediaTab.value = true
+        activeSheetFlow.value = BrowserSheet.NONE
+        com.example.media.MediaEventLog.record("VIEW", "swipe_up_open_youtube tab=" + mediaTabId)
+        navigateTab(mediaTabId, "https://www.youtube.com/")
     }
 
     /** Leaves the hidden media tab view and returns viewport to the previous active tab. */

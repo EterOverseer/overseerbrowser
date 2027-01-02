@@ -1146,10 +1146,10 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                             onBrowseMediaTab = {
                                 com.example.media.MediaEventLog.record(
                                     "TAP",
-                                    "deck_view_tab activeMediaTab=${activeMediaTab?.id}",
+                                    "deck_swipe_up_open_youtube activeMediaTab=" + activeMediaTab?.id,
                                 )
                                 floatingMedia = floatingMedia.onOpenMediaTabView()
-                                viewModel.openMediaTabView()
+                                viewModel.openYouTubeInMediaTabView()
                             },
                             onReturnMediaTab = if (activeMediaTab != null) {
                                 {
