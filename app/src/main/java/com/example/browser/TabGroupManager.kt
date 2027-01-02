@@ -345,7 +345,10 @@ object TabGroupManager {
             targetFlatIndex.coerceIn(0, list.size)
         }
         list.add(adjustedTarget, dragged)
-        return normalize(list, normalized.groups)
+        // normalize() sorts by persisted position first; rewrite positions to preserve
+        // the newly requested visual order before normalization.
+        val reordered = list.mapIndexed { index, tab -> tab.copy(position = index) }
+        return normalize(reordered, normalized.groups)
     }
 
     /**
@@ -371,7 +374,9 @@ object TabGroupManager {
             targetFlatIndex
         }).coerceIn(0, remaining.size)
         remaining.addAll(adjustedTarget, members)
-        return normalize(remaining, normalized.groups)
+        // normalize() sorts by position, so persist the new list order before calling it.
+        val reordered = remaining.mapIndexed { index, tab -> tab.copy(position = index) }
+        return normalize(reordered, normalized.groups)
     }
 
     /**
