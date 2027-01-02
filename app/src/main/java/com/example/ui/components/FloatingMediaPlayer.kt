@@ -9,7 +9,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -70,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -78,6 +79,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,7 +134,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 enum class FloatingMediaState {
     NONE,
@@ -1409,8 +1413,8 @@ fun FloatingMediaDeckSection(
                     WaveformSeekBar(
                         progressFraction = mediaState.progressFraction,
                         enabled = mediaState.supportsSeek && mediaState.durationMs > 0L,
-                        activeColor = colorScheme.primary,
-                        inactiveColor = colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        isPlaying = mediaState.isPlaying,
+                        animationsEnabled = !reducedMotion && visible && !showSoundSources,
                         onSeekFraction = { frac ->
                             if (mediaState.durationMs > 0L) {
                                 onSeekTo((frac * mediaState.durationMs).toLong())
@@ -1418,7 +1422,7 @@ fun FloatingMediaDeckSection(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(26.dp)
+                            .height(44.dp)
                             .padding(horizontal = 4.dp)
                             .testTag("media_deck_waveform"),
                     )
@@ -1515,104 +1519,6 @@ fun FloatingMediaDeckSection(
                     }
                 }
             }
-        }
-        if (visible && !showSoundSources) {
-            RainbowEqualizerFrame(
-                isPlaying = mediaState.isPlaying,
-                animationsEnabled = !reducedMotion,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("media_deck_rainbow_equalizer_frame"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun RainbowEqualizerFrame(
-    isPlaying: Boolean,
-    animationsEnabled: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val phase by if (isPlaying && animationsEnabled) {
-        rememberInfiniteTransition(label = "media_rainbow_equalizer").animateFloat(
-            initialValue = 0f,
-            targetValue = 6.2831855f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1_450, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "media_rainbow_equalizer_phase",
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
-
-    val spectrum = remember {
-        listOf(
-            Color(0xFFFF5A5F),
-            Color(0xFFFF9F0A),
-            Color(0xFFFFD60A),
-            Color(0xFF30D158),
-            Color(0xFF32ADE6),
-            Color(0xFF0A84FF),
-            Color(0xFF5E5CE6),
-            Color(0xFFBF5AF2),
-        )
-    }
-
-    Canvas(modifier = modifier) {
-        val barWidth = 2.4.dp.toPx()
-        val stride = 5.8.dp.toPx()
-        val edgeInset = 4.dp.toPx()
-        val cornerGuard = 24.dp.toPx()
-        val baseLength = 1.8.dp.toPx()
-        val dynamicLength = 7.2.dp.toPx()
-        val alpha = if (isPlaying) 0.96f else 0.28f
-
-        fun level(index: Int): Float {
-            if (!isPlaying || !animationsEnabled) return 0.12f
-            val first = (sin(phase + index * 0.57f) + 1f) * 0.5f
-            val second = (sin(phase * 1.63f - index * 0.31f) + 1f) * 0.5f
-            return (first * 0.68f + second * 0.32f).coerceIn(0f, 1f)
-        }
-
-        val horizontalCount = ((size.width - cornerGuard * 2f) / stride).toInt().coerceAtLeast(1)
-        for (index in 0 until horizontalCount) {
-            val x = cornerGuard + index * stride
-            val barLength = baseLength + dynamicLength * level(index)
-            val color = spectrum[index % spectrum.size].copy(alpha = alpha)
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(x, edgeInset),
-                size = Size(barWidth, barLength),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
-            )
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(x, size.height - edgeInset - barLength),
-                size = Size(barWidth, barLength),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
-            )
-        }
-
-        val verticalCount = ((size.height - cornerGuard * 2f) / stride).toInt().coerceAtLeast(1)
-        for (index in 0 until verticalCount) {
-            val y = cornerGuard + index * stride
-            val barLength = baseLength + dynamicLength * level(index + horizontalCount)
-            val color = spectrum[(index + horizontalCount) % spectrum.size].copy(alpha = alpha)
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(edgeInset, y),
-                size = Size(barLength, barWidth),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
-            )
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(size.width - edgeInset - barLength, y),
-                size = Size(barLength, barWidth),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
-            )
         }
     }
 }
@@ -1899,24 +1805,92 @@ private fun SoundSourceListPanel(
     }
 }
 
+internal const val MEDIA_WAVEFORM_BAR_COUNT = 44
+internal const val MEDIA_WAVEFORM_PLAYED_COLOR_ARGB: Long = 0xFF66D3E0L
+internal const val MEDIA_WAVEFORM_UNPLAYED_COLOR_ARGB: Long = 0xFF46595DL
+
+/** Fixed visual rhythm for the 44-bar player waveform; each value is dp. */
+internal val MEDIA_WAVEFORM_BAR_HEIGHTS_DP = listOf(
+    18f, 24f, 32f, 20f, 14f, 28f, 36f, 22f, 12f, 30f, 38f,
+    24f, 16f, 34f, 20f, 8f, 26f, 36f, 18f, 12f, 32f, 38f,
+    22f, 14f, 28f, 36f, 18f, 10f, 30f, 38f, 24f, 16f, 34f,
+    20f, 12f, 28f, 36f, 18f, 10f, 26f, 34f, 22f, 14f, 30f,
+)
+
+internal fun waveformPlayedBarCount(progressFraction: Float): Int =
+    ((progressFraction.coerceIn(0f, 1f) * MEDIA_WAVEFORM_BAR_COUNT) + 0.5f)
+        .toInt()
+        .coerceIn(0, MEDIA_WAVEFORM_BAR_COUNT)
+
+internal fun isWaveformBarPlayed(index: Int, progressFraction: Float): Boolean =
+    index in 0 until waveformPlayedBarCount(progressFraction)
+
+@Composable
+private fun rememberIsAppResumed(): Boolean {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var isResumed by remember(lifecycle) {
+        mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isResumed = true
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> isResumed = false
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return isResumed
+}
+
 @Composable
 private fun WaveformSeekBar(
     progressFraction: Float,
     enabled: Boolean,
-    activeColor: Color,
-    inactiveColor: Color,
+    isPlaying: Boolean,
+    animationsEnabled: Boolean,
     onSeekFraction: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val barCount = 34
-    val barHeights = remember {
-        List(barCount) { idx ->
-            val wave = abs(sin(idx * 0.55f)) * 0.65f + abs(sin(idx * 1.25f)) * 0.25f + 0.16f
-            wave.coerceIn(0.2f, 1f)
-        }
+    val appResumed = rememberIsAppResumed()
+    val shouldAnimate = isPlaying && animationsEnabled && appResumed
+    val infiniteTransition = if (shouldAnimate) {
+        rememberInfiniteTransition(label = "media_waveform")
+    } else {
+        null
     }
+    val animatedScales = if (infiniteTransition != null) {
+        List(MEDIA_WAVEFORM_BAR_COUNT) { index ->
+            infiniteTransition.animateFloat(
+                initialValue = 0.5f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = 650 + (index % 9) * 31,
+                        delayMillis = index * 13,
+                        easing = FastOutSlowInEasing,
+                    ),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "media_waveform_bar_$index",
+            )
+        }
+    } else {
+        emptyList()
+    }
+
     var dragFraction by remember { mutableFloatStateOf(-1f) }
-    val displayFraction = if (dragFraction >= 0f) dragFraction else progressFraction.coerceIn(0f, 1f)
+    val displayFraction = if (dragFraction >= 0f) {
+        dragFraction
+    } else {
+        progressFraction.coerceIn(0f, 1f)
+    }
+    val playedColor = Color(MEDIA_WAVEFORM_PLAYED_COLOR_ARGB)
+    val unplayedColor = Color(MEDIA_WAVEFORM_UNPLAYED_COLOR_ARGB)
     val seekCd = stringResource(R.string.media_player_seek_bar_cd)
 
     Box(
@@ -1928,24 +1902,33 @@ private fun WaveformSeekBar(
             .then(
                 if (enabled) {
                     Modifier
-                        .pointerInput(Unit) {
+                        .pointerInput(enabled, onSeekFraction) {
                             detectTapGestures { offset ->
-                                val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                onSeekFraction(frac)
+                                val width = size.width.toFloat()
+                                if (width > 0f) {
+                                    onSeekFraction((offset.x / width).coerceIn(0f, 1f))
+                                }
                             }
                         }
-                        .pointerInput(Unit) {
+                        .pointerInput(enabled, onSeekFraction) {
                             detectHorizontalDragGestures(
-                                onDragEnd = {
-                                    if (dragFraction >= 0f) {
-                                        onSeekFraction(dragFraction)
+                                onDragStart = { offset ->
+                                    val width = size.width.toFloat()
+                                    if (width > 0f) {
+                                        dragFraction = (offset.x / width).coerceIn(0f, 1f)
                                     }
+                                },
+                                onDragEnd = {
+                                    if (dragFraction >= 0f) onSeekFraction(dragFraction)
                                     dragFraction = -1f
                                 },
                                 onDragCancel = { dragFraction = -1f },
                             ) { change, _ ->
-                                change.consume()
-                                dragFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                val width = size.width.toFloat()
+                                if (width > 0f) {
+                                    change.consume()
+                                    dragFraction = (change.position.x / width).coerceIn(0f, 1f)
+                                }
                             }
                         }
                 } else {
@@ -1954,28 +1937,28 @@ private fun WaveformSeekBar(
             ),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val totalSpacing = size.width * 0.35f
-            val gap = totalSpacing / (barCount - 1)
-            val barWidth = (size.width - totalSpacing) / barCount
-            val midY = size.height / 2f
-            val maxBarH = size.height * 0.85f
-            val activeCutoff = displayFraction * size.width
+            val gapPx = 2.dp.toPx()
+            val barWidth = ((size.width - gapPx * (MEDIA_WAVEFORM_BAR_COUNT - 1)) /
+                MEDIA_WAVEFORM_BAR_COUNT).coerceAtLeast(0f)
+            val playedCount = waveformPlayedBarCount(displayFraction)
 
-            for (i in 0 until barCount) {
-                val x = i * (barWidth + gap)
-                val barH = maxBarH * barHeights[i]
-                val isPlayed = (x + barWidth / 2f) <= activeCutoff
+            for (index in 0 until MEDIA_WAVEFORM_BAR_COUNT) {
+                val baseHeight = MEDIA_WAVEFORM_BAR_HEIGHTS_DP[index].dp.toPx()
+                val scale = animatedScales.getOrNull(index)?.value ?: 0.5f
+                val barHeight = (baseHeight * scale).coerceAtMost(size.height)
+                val x = index * (barWidth + gapPx)
+                val y = (size.height - barHeight) / 2f
+
                 drawRoundRect(
-                    color = if (isPlayed) activeColor else inactiveColor,
-                    topLeft = Offset(x, midY - barH / 2f),
-                    size = Size(barWidth, barH),
+                    color = if (index < playedCount) playedColor else unplayedColor,
+                    topLeft = Offset(x, y),
+                    size = Size(barWidth, barHeight),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
                 )
             }
         }
     }
 }
-
 @Composable
 internal fun MediaEqualizerBars(
     isPlaying: Boolean,
