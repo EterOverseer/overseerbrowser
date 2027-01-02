@@ -46,6 +46,39 @@ class MediaTabUnitTest {
     )
 
     @Test
+    fun resolveCreateMediaTab_hidesNewYouTubeTabAndKeepsVisibleSelection() {
+        val active = tab(id = 1L, position = 0)
+        val background = tab(id = 2L, position = 1)
+        val youtube = tab(
+            id = 3L,
+            url = "https://www.youtube.com/",
+            title = "YouTube",
+            position = 2,
+        )
+
+        val result = MediaTabManager.resolveCreateMediaTab(
+            workspace = TabWorkspaceState(
+                tabs = listOf(active, background),
+                groups = emptyList(),
+            ),
+            currentActiveTabId = active.id,
+            currentMediaTabId = null,
+            targetTab = youtube,
+            startPageFactory = { tab(id = 4L, url = "https://example.com/start", position = 0) },
+        )
+
+        assertNotNull(result)
+        result!!
+        assertEquals(active.id, result.nextActiveTabId)
+        assertEquals(youtube.id, result.activeMediaTabId)
+        assertNull(result.createdStartTab)
+        assertFalse(result.updatedWorkspace.tabs.any { it.id == active.id && it.groupId != active.groupId })
+        val visible = MediaTabManager.visibleWorkspace(result.updatedWorkspace, result.activeMediaTabId)
+        assertEquals(listOf(active.id, background.id), visible.tabs.map { it.id })
+        assertFalse(visible.tabs.any { it.id == youtube.id })
+    }
+
+    @Test
     fun isYouTubeUrl_acceptsOfficialHostsAndRejectsLookalikes() {
         assertTrue(UrlUtils.isYouTubeUrl("https://www.youtube.com/watch?v=abc"))
         assertTrue(UrlUtils.isYouTubeUrl("https://youtube.com/watch?v=abc"))

@@ -708,7 +708,8 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             BrowserActionId.YOUTUBE -> {
                 isEditingAddress = false
                 if (wasMenuOpen) viewModel.closeSheet()
-                viewModel.openUrlInForegroundNewTab("https://www.youtube.com/")
+                floatingMedia = floatingMedia.onOpenMediaTabView()
+                viewModel.openYouTubeInMediaTabView()
             }
             BrowserActionId.TAB_GROUPS -> {
                 if (wasMenuOpen) viewModel.closeSheet()
@@ -776,7 +777,8 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     } else {
         0
     }
-    val canDropMediaFromStrip = hasMediaButtonOnBar && !isStripAtBottom
+    // The Drop Dock is positioned on the side opposite the strip, so both top and bottom strips are supported.
+    val canDropMediaFromStrip = hasMediaButtonOnBar
 
     LaunchedEffect(dropDockShakeKey, reducedMotion) {
         if (dropDockShakeKey > 0 && !reducedMotion) {

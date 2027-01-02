@@ -1869,14 +1869,110 @@ class BrowserViewModel(application: Application) :
         com.example.media.MediaEventLog.record("VIEW", "openMediaTabView tab=$currentMediaId")
     }
 
-    /** Opens YouTube in the dedicated Media Tab when the Media Deck is swiped upward. */
+    /**
+     * Opens YouTube inside the hidden Media Player tab.
+     * Creates that hidden tab on first use; it never adds a visible foreground browser tab.
+     */
     fun openYouTubeInMediaTabView() {
-        val mediaTabId = uiState.value.mediaTabId ?: return
-        if (findTabById(mediaTabId) == null) return
-        _isViewingMediaTab.value = true
-        activeSheetFlow.value = BrowserSheet.NONE
-        com.example.media.MediaEventLog.record("VIEW", "swipe_up_open_youtube tab=" + mediaTabId)
-        navigateTab(mediaTabId, "https://www.youtube.com/")
+        viewModelScope.launch {
+            try {
+                val youtubeUrl = "https://www.youtube.com/"
+                val currentMediaId = uiState.value.mediaTabId
+                val existingMediaTab = currentMediaId?.let(::findTabById)
+
+                if (existingMediaTab != null) {
+                    val controllerState = mediaController.state.value
+                    if (controllerState.dedicatedMediaTabId != existingMediaTab.id) {
+                        val session = getOrCreateSession(existingMediaTab)
+                        session.setKeepAwakeForBackgroundMedia(true)
+                        mediaController.attachDedicatedMediaTab(
+                            tabId = existingMediaTab.id,
+                            title = existingMediaTab.title,
+                            url = existingMediaTab.url,
+                            startPaused = false,
+                            preserveIfAlreadyPlaying = true,
+                        )
+                    }
+                    _isViewingMediaTab.value = true
+                    activeSheetFlow.value = BrowserSheet.NONE
+                    com.example.media.MediaEventLog.record(
+                        "VIEW",
+                        "swipe_up_open_youtube reuse_media_tab=${existingMediaTab.id}",
+                    )
+                    if (!UrlUtils.isYouTubeUrl(existingMediaTab.url)) {
+                        navigateTab(existingMediaTab.id, youtubeUrl)
+                    }
+                    return@launch
+                }
+
+                val currentTabs = repository.getTabsOnce()
+                val currentGroups = repository.getTabGroupsOnce()
+                val currentActiveId = uiState.value.activeTabId
+                val activeTab = currentTabs.firstOrNull { it.id == currentActiveId }
+                val targetIncognito = activeTab?.isIncognito ?: uiState.value.isIncognitoMode
+                val modeTabs = currentTabs.filter { it.isIncognito == targetIncognito }
+                val nextPosition = (modeTabs.maxOfOrNull { it.position } ?: -1) + 1
+                val maxId = currentTabs.maxOfOrNull { it.id } ?: 0L
+                val youtubeTab = TabEntity(
+                    id = maxOf(System.currentTimeMillis() + nextPosition, maxId + 1L),
+                    url = youtubeUrl,
+                    title = appContext.getString(R.string.nav_action_youtube),
+                    position = nextPosition,
+                    isIncognito = targetIncognito,
+                )
+                val moveResult = MediaTabManager.resolveCreateMediaTab(
+                    workspace = TabWorkspaceState(tabs = currentTabs, groups = currentGroups),
+                    currentActiveTabId = currentActiveId,
+                    currentMediaTabId = null,
+                    targetTab = youtubeTab,
+                    startPageFactory = {
+                        TabEntity(
+                            id = maxOf(System.currentTimeMillis() + nextPosition + 1L, maxId + 2L),
+                            url = resolveHomeDestination(uiState.value.settings.homepageUrl),
+                            title = appContext.getString(R.string.tabs_home_title),
+                            position = 0,
+                            isIncognito = targetIncognito,
+                        )
+                    },
+                )
+                if (moveResult == null) {
+                    com.example.media.MediaEventLog.record("VIEW", "create_youtube_media_tab failed")
+                    _events.tryEmit(
+                        BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_move_failed)),
+                    )
+                    return@launch
+                }
+
+                val mediaTab = moveResult.updatedWorkspace.tabs.first { it.id == moveResult.activeMediaTabId }
+                repository.saveTabWorkspace(moveResult.updatedWorkspace)
+                repository.setActiveTabId(moveResult.nextActiveTabId)
+                repository.setMediaTabId(mediaTab.id)
+
+                val session = getOrCreateSession(mediaTab)
+                session.setKeepAwakeForBackgroundMedia(true)
+                mediaController.attachDedicatedMediaTab(
+                    tabId = mediaTab.id,
+                    title = mediaTab.title,
+                    url = mediaTab.url,
+                    startPaused = true,
+                    preserveIfAlreadyPlaying = false,
+                )
+                _isViewingMediaTab.value = true
+                activeSheetFlow.value = BrowserSheet.NONE
+                com.example.media.MediaEventLog.record(
+                    "VIEW",
+                    "swipe_up_created_youtube_media_tab tab=${mediaTab.id} active=${moveResult.nextActiveTabId}",
+                )
+            } catch (err: Throwable) {
+                com.example.media.MediaEventLog.record(
+                    "VIEW",
+                    "open_youtube_media_tab failed err=${err.javaClass.simpleName}: ${err.message.orEmpty().take(100)}",
+                )
+                _events.tryEmit(
+                    BrowserUiEvent.ShowMessage(appContext.getString(R.string.media_move_failed)),
+                )
+            }
+        }
     }
 
     /** Leaves the hidden media tab view and returns viewport to the previous active tab. */

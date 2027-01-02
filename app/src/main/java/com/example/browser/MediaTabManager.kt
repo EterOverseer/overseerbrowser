@@ -125,6 +125,30 @@ object MediaTabManager {
     }
 
     /**
+     * Adds a new web tab to the workspace and moves it into the dedicated Media Player slot.
+     * The current visible tab remains selected unless the supplied target was already active.
+     */
+    fun resolveCreateMediaTab(
+        workspace: TabWorkspaceState,
+        currentActiveTabId: Long,
+        currentMediaTabId: Long?,
+        targetTab: TabEntity,
+        startPageFactory: () -> TabEntity,
+    ): MediaTabMoveResult? {
+        if (workspace.tabs.any { it.id == targetTab.id }) return null
+        return resolveMoveToMediaPlayer(
+            workspace = TabWorkspaceState(
+                tabs = workspace.tabs + targetTab,
+                groups = workspace.groups,
+            ),
+            currentActiveTabId = currentActiveTabId,
+            currentMediaTabId = currentMediaTabId,
+            targetTabId = targetTab.id,
+            startPageFactory = startPageFactory,
+        )
+    }
+
+    /**
      * Restores the media tab back into the visible tab strip right next to [currentActiveTabId].
      */
     fun resolveReturnFromMediaPlayer(
