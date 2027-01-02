@@ -313,6 +313,25 @@ class MediaPlayerRound2RobolectricTest {
     }
 
     @Test
+    fun transientDeactivationOfPlayingForegroundSource_doesNotPauseUntilNativePauseArrives() {
+        val session = FakeSession(tabId = 78L)
+        val controller = BrowserMediaController(context = null)
+        controller.attachSessionProvider { if (it == 78L) session else null }
+
+        controller.onNativeMediaPlay(78L)
+        assertEquals(MediaPlaybackStatus.PLAYING, controller.state.value.status)
+
+        // A pane collapse / GeckoView reattachment can transiently deactivate the MediaSession.
+        // Playback remains active until GeckoView reports an actual pause.
+        controller.onNativeMediaDeactivated(78L)
+        assertEquals(MediaPlaybackStatus.PLAYING, controller.state.value.status)
+        assertEquals(0, session.pauseCalls)
+
+        controller.onNativeMediaPause(78L)
+        assertEquals(MediaPlaybackStatus.PAUSED, controller.state.value.status)
+    }
+
+    @Test
     fun playDoesNotSetPlayingOptimistically_nativeEventsOwnStateAndDedicatedTabKeepsAlive() {
         val session = FakeSession(tabId = 77L)
         val keepAliveLog = mutableListOf<Pair<Long, Boolean>>()

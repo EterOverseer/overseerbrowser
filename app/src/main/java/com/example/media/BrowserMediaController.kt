@@ -651,33 +651,29 @@ class BrowserMediaController(
 
     /**
      * Handles GeckoView MediaSession.Delegate.onDeactivated().
-     * GeckoView may deactivate a MediaSession during background/screen-off lifecycle
-     * transitions or player-view reattachment; do NOT flip PLAYING to PAUSED while
-     * background playback is active or the tab is hosted in the dedicated Media Player.
+     * Deactivation is not an authoritative pause signal: GeckoView can emit it during
+     * player-pane transitions or session reattachment while the underlying media keeps playing.
+     * Only onNativeMediaPause/onNativeMediaStop should change active playback state.
      */
     fun onNativeMediaDeactivated(tabId: Long) {
         val current = _state.value
+        val isCurrentPlayingSource = current.sourceTabId == tabId && current.isPlaying
         MediaEventLog.record(
             "NATIVE",
-            "onDeactivated tab=$tabId status=${current.status} ded=${current.dedicatedMediaTabId} bg=$backgroundPlaybackRequested",
+            "onDeactivated tab=$tabId status=${current.status} src=${current.sourceTabId} ded=${current.dedicatedMediaTabId} bg=$backgroundPlaybackRequested keepPlaying=$isCurrentPlayingSource",
         )
-        if (current.dedicatedMediaTabId != tabId &&
-            !(backgroundPlaybackRequested && current.backgroundPlaybackEnabled && current.sourceTabId == tabId && current.isPlaying)
-        ) {
-            removeSoundSource(tabId)
-        }
-        if (current.sourceTabId != tabId) return
-        if ((backgroundPlaybackRequested && current.backgroundPlaybackEnabled && current.isPlaying) ||
-            (current.dedicatedMediaTabId == tabId && current.isPlaying)
-        ) {
+
+        if (isCurrentPlayingSource) {
+            // Preserve playback UI/service state until an explicit native pause or stop arrives.
+            // This prevents collapsing the floating player from turning a transient deactivation
+            // into a false pause (and stopping the media foreground service).
             syncKeepAlive()
             syncService()
             return
         }
-        if (current.isPlaying) {
-            _state.update { it.copy(status = MediaPlaybackStatus.PAUSED) }
-            syncKeepAlive()
-            syncService()
+
+        if (current.dedicatedMediaTabId != tabId) {
+            removeSoundSource(tabId)
         }
     }
 
