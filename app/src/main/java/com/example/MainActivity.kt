@@ -278,8 +278,6 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
     val pendingExtensionPrompt by viewModel.extensionManager.pendingPrompt.collectAsStateWithLifecycle()
     val pendingExtensionOpenUrl by viewModel.extensionManager.pendingOpenUrl.collectAsStateWithLifecycle()
     val extensionStatusMessage by viewModel.extensionManager.statusMessage.collectAsStateWithLifecycle()
-    val mangaExtensionContributions by viewModel.extensionManager.uiContributions.collectAsStateWithLifecycle()
-    val extensionToolbarActions by viewModel.extensionManager.toolbarActions.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val pendingHeaderMessages = remember { mutableStateListOf<BrowserUiEvent.ShowMessage>() }
     var incognitoHeaderNotice by remember { mutableStateOf<String?>(null) }
@@ -2198,6 +2196,8 @@ private fun BrowserOverlayDialogs(
     val readerState by viewModel.readerState.collectAsStateWithLifecycle()
     val seriesPresets by viewModel.seriesPresets.collectAsStateWithLifecycle()
     val mangaTags by viewModel.mangaTags.collectAsStateWithLifecycle()
+    val mangaExtensionContributions by viewModel.extensionManager.uiContributions.collectAsStateWithLifecycle()
+    val extensionToolbarActions by viewModel.extensionManager.toolbarActions.collectAsStateWithLifecycle()
     val quickConverterState by viewModel.quickConverterState.collectAsStateWithLifecycle()
     val seriesEditState by viewModel.seriesEditState.collectAsStateWithLifecycle()
     val cbzReformatState by viewModel.cbzReformatState.collectAsStateWithLifecycle()
