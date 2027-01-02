@@ -82,6 +82,7 @@ import com.example.R
 import com.example.browser.BarHeightRegistry
 import com.example.browser.BrowserBarBlock
 import com.example.browser.MediaTabManager
+import com.example.browser.TabGroupManager
 import com.example.browser.TabStripDropAction
 import com.example.browser.TabStripEntry
 import com.example.browser.UrlUtils
