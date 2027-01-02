@@ -134,7 +134,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 enum class FloatingMediaState {
     NONE,
