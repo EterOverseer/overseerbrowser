@@ -1052,6 +1052,7 @@
 
     <!-- Patch 2: Integrated Media Player -->
     <string name="nav_action_media_player">Media Player</string>
+    <string name="nav_action_youtube">YouTube</string>
     <string name="media_player_title">Media Player</string>
     <string name="media_player_idle">No Media Playing</string>
     <string name="media_player_idle_desc">Start audio or video inside a browser tab to control playback here. DRM-protected or custom MSE streams may remain controlled by the webpage itself.</string>

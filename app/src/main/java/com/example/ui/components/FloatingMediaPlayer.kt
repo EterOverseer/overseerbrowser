@@ -1516,6 +1516,104 @@ fun FloatingMediaDeckSection(
                 }
             }
         }
+        if (visible && !showSoundSources) {
+            RainbowEqualizerFrame(
+                isPlaying = mediaState.isPlaying,
+                animationsEnabled = !reducedMotion,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("media_deck_rainbow_equalizer_frame"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RainbowEqualizerFrame(
+    isPlaying: Boolean,
+    animationsEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val phase by if (isPlaying && animationsEnabled) {
+        rememberInfiniteTransition(label = "media_rainbow_equalizer").animateFloat(
+            initialValue = 0f,
+            targetValue = 6.2831855f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1_450, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "media_rainbow_equalizer_phase",
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+
+    val spectrum = remember {
+        listOf(
+            Color(0xFFFF5A5F),
+            Color(0xFFFF9F0A),
+            Color(0xFFFFD60A),
+            Color(0xFF30D158),
+            Color(0xFF32ADE6),
+            Color(0xFF0A84FF),
+            Color(0xFF5E5CE6),
+            Color(0xFFBF5AF2),
+        )
+    }
+
+    Canvas(modifier = modifier) {
+        val barWidth = 2.4.dp.toPx()
+        val stride = 5.8.dp.toPx()
+        val edgeInset = 4.dp.toPx()
+        val cornerGuard = 24.dp.toPx()
+        val baseLength = 1.8.dp.toPx()
+        val dynamicLength = 7.2.dp.toPx()
+        val alpha = if (isPlaying) 0.96f else 0.28f
+
+        fun level(index: Int): Float {
+            if (!isPlaying || !animationsEnabled) return 0.12f
+            val first = (sin(phase + index * 0.57f) + 1f) * 0.5f
+            val second = (sin(phase * 1.63f - index * 0.31f) + 1f) * 0.5f
+            return (first * 0.68f + second * 0.32f).coerceIn(0f, 1f)
+        }
+
+        val horizontalCount = ((size.width - cornerGuard * 2f) / stride).toInt().coerceAtLeast(1)
+        for (index in 0 until horizontalCount) {
+            val x = cornerGuard + index * stride
+            val barLength = baseLength + dynamicLength * level(index)
+            val color = spectrum[index % spectrum.size].copy(alpha = alpha)
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, edgeInset),
+                size = Size(barWidth, barLength),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+            )
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, size.height - edgeInset - barLength),
+                size = Size(barWidth, barLength),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+            )
+        }
+
+        val verticalCount = ((size.height - cornerGuard * 2f) / stride).toInt().coerceAtLeast(1)
+        for (index in 0 until verticalCount) {
+            val y = cornerGuard + index * stride
+            val barLength = baseLength + dynamicLength * level(index + horizontalCount)
+            val color = spectrum[(index + horizontalCount) % spectrum.size].copy(alpha = alpha)
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(edgeInset, y),
+                size = Size(barLength, barWidth),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+            )
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(size.width - edgeInset - barLength, y),
+                size = Size(barLength, barWidth),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+            )
+        }
     }
 }
 

@@ -705,6 +705,11 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
                 viewModel.openMangaCapture()
             }
             BrowserActionId.TABS -> viewModel.openSheet(BrowserSheet.TABS)
+            BrowserActionId.YOUTUBE -> {
+                isEditingAddress = false
+                if (wasMenuOpen) viewModel.closeSheet()
+                viewModel.openUrlInForegroundNewTab("https://www.youtube.com/")
+            }
             BrowserActionId.TAB_GROUPS -> {
                 if (wasMenuOpen) viewModel.closeSheet()
                 viewModel.openGroupOrganizerSheet()
