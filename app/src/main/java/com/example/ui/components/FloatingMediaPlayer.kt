@@ -1813,7 +1813,7 @@ internal const val MEDIA_WAVEFORM_UNPLAYED_COLOR_ARGB: Long = 0xFF46595DL
 /** Fixed visual rhythm for the 44-bar player waveform; each value is dp. */
 internal val MEDIA_WAVEFORM_BAR_HEIGHTS_DP = listOf(
     18f, 24f, 32f, 20f, 14f, 28f, 36f, 22f, 12f, 30f, 38f,
-    24f, 16f, 34f, 20f, 10f, 26f, 36f, 18f, 12f, 32f, 38f,
+    24f, 16f, 34f, 20f, 8f, 26f, 36f, 18f, 12f, 32f, 38f,
     22f, 14f, 28f, 36f, 18f, 10f, 30f, 38f, 24f, 16f, 34f,
     20f, 12f, 28f, 36f, 18f, 10f, 26f, 34f, 22f, 14f, 30f,
 )
