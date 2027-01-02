@@ -1911,30 +1911,43 @@ class BrowserViewModel(application: Application) :
                 val activeTab = currentTabs.firstOrNull { it.id == currentActiveId }
                 val targetIncognito = activeTab?.isIncognito ?: uiState.value.isIncognitoMode
                 val modeTabs = currentTabs.filter { it.isIncognito == targetIncognito }
+                // Reuse a YouTube tab left visible by an older build instead of creating a duplicate.
+                val reusableYoutubeTab = modeTabs.firstOrNull { UrlUtils.isYouTubeUrl(it.url) }
                 val nextPosition = (modeTabs.maxOfOrNull { it.position } ?: -1) + 1
                 val maxId = currentTabs.maxOfOrNull { it.id } ?: 0L
-                val youtubeTab = TabEntity(
-                    id = maxOf(System.currentTimeMillis() + nextPosition, maxId + 1L),
-                    url = youtubeUrl,
-                    title = appContext.getString(R.string.nav_action_youtube),
-                    position = nextPosition,
-                    isIncognito = targetIncognito,
-                )
-                val moveResult = MediaTabManager.resolveCreateMediaTab(
-                    workspace = TabWorkspaceState(tabs = currentTabs, groups = currentGroups),
-                    currentActiveTabId = currentActiveId,
-                    currentMediaTabId = null,
-                    targetTab = youtubeTab,
-                    startPageFactory = {
-                        TabEntity(
-                            id = maxOf(System.currentTimeMillis() + nextPosition + 1L, maxId + 2L),
-                            url = resolveHomeDestination(uiState.value.settings.homepageUrl),
-                            title = appContext.getString(R.string.tabs_home_title),
-                            position = 0,
-                            isIncognito = targetIncognito,
-                        )
-                    },
-                )
+                val startPageFactory = {
+                    TabEntity(
+                        id = maxOf(System.currentTimeMillis() + nextPosition + 1L, maxId + 2L),
+                        url = resolveHomeDestination(uiState.value.settings.homepageUrl),
+                        title = appContext.getString(R.string.tabs_home_title),
+                        position = 0,
+                        isIncognito = targetIncognito,
+                    )
+                }
+                val moveResult = if (reusableYoutubeTab != null) {
+                    MediaTabManager.resolveMoveToMediaPlayer(
+                        workspace = TabWorkspaceState(tabs = currentTabs, groups = currentGroups),
+                        currentActiveTabId = currentActiveId,
+                        currentMediaTabId = null,
+                        targetTabId = reusableYoutubeTab.id,
+                        startPageFactory = startPageFactory,
+                    )
+                } else {
+                    val youtubeTab = TabEntity(
+                        id = maxOf(System.currentTimeMillis() + nextPosition, maxId + 1L),
+                        url = youtubeUrl,
+                        title = appContext.getString(R.string.nav_action_youtube),
+                        position = nextPosition,
+                        isIncognito = targetIncognito,
+                    )
+                    MediaTabManager.resolveCreateMediaTab(
+                        workspace = TabWorkspaceState(tabs = currentTabs, groups = currentGroups),
+                        currentActiveTabId = currentActiveId,
+                        currentMediaTabId = null,
+                        targetTab = youtubeTab,
+                        startPageFactory = startPageFactory,
+                    )
+                }
                 if (moveResult == null) {
                     com.example.media.MediaEventLog.record("VIEW", "create_youtube_media_tab failed")
                     _events.tryEmit(
@@ -1950,18 +1963,23 @@ class BrowserViewModel(application: Application) :
 
                 val session = getOrCreateSession(mediaTab)
                 session.setKeepAwakeForBackgroundMedia(true)
+                if (reusableYoutubeTab != null) {
+                    session.captureSnapshotBitmap { bitmap ->
+                        if (bitmap != null) _mediaTabSnapshot.value = bitmap
+                    }
+                }
                 mediaController.attachDedicatedMediaTab(
                     tabId = mediaTab.id,
                     title = mediaTab.title,
                     url = mediaTab.url,
-                    startPaused = true,
-                    preserveIfAlreadyPlaying = false,
+                    startPaused = reusableYoutubeTab == null,
+                    preserveIfAlreadyPlaying = reusableYoutubeTab != null,
                 )
                 _isViewingMediaTab.value = true
                 activeSheetFlow.value = BrowserSheet.NONE
                 com.example.media.MediaEventLog.record(
                     "VIEW",
-                    "swipe_up_created_youtube_media_tab tab=${mediaTab.id} active=${moveResult.nextActiveTabId}",
+                    "swipe_up_youtube_media_tab tab=${mediaTab.id} reused=${reusableYoutubeTab != null} active=${moveResult.nextActiveTabId}",
                 )
             } catch (err: Throwable) {
                 com.example.media.MediaEventLog.record(
