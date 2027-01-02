@@ -117,6 +117,7 @@ enum class BrowserActionId(val id: String) {
     RELOAD("reload"),
     SETTINGS("settings"),
     MEDIA_PLAYER("media_player"),
+    YOUTUBE("youtube"),
     EXTENSIONS("extensions"),
     INCOGNITO("incognito"),
     NONE("none"),
@@ -165,6 +166,41 @@ val IncognitoGhostIcon: ImageVector by lazy {
             curveTo(13.4f, 9.23f, 14.03f, 8.6f, 14.8f, 8.6f)
             curveTo(15.57f, 8.6f, 16.2f, 9.23f, 16.2f, 10f)
             curveTo(16.2f, 10.77f, 15.57f, 11.4f, 14.8f, 11.4f)
+            close()
+        }
+    }.build()
+}
+
+
+val YouTubeActionIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "YouTubeAction",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.White),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+        ) {
+            moveTo(23.5f, 7.2f)
+            curveTo(23.3f, 6.2f, 22.5f, 5.5f, 21.5f, 5.3f)
+            curveTo(19.7f, 4.8f, 12f, 4.8f, 12f, 4.8f)
+            curveTo(12f, 4.8f, 4.3f, 4.8f, 2.5f, 5.3f)
+            curveTo(1.5f, 5.5f, 0.7f, 6.2f, 0.5f, 7.2f)
+            curveTo(0f, 9f, 0f, 12f, 0f, 12f)
+            curveTo(0f, 12f, 0f, 15f, 0.5f, 16.8f)
+            curveTo(0.7f, 17.8f, 1.5f, 18.5f, 2.5f, 18.7f)
+            curveTo(4.3f, 19.2f, 12f, 19.2f, 12f, 19.2f)
+            curveTo(12f, 19.2f, 19.7f, 19.2f, 21.5f, 18.7f)
+            curveTo(22.5f, 18.5f, 23.3f, 17.8f, 23.5f, 16.8f)
+            curveTo(24f, 15f, 24f, 12f, 24f, 12f)
+            curveTo(24f, 12f, 24f, 9f, 23.5f, 7.2f)
+            close()
+            moveTo(10f, 8.7f)
+            lineTo(16f, 12f)
+            lineTo(10f, 15.3f)
             close()
         }
     }.build()
@@ -317,6 +353,13 @@ object BrowserActionRegistry {
             supportsMenu = true,
         ),
         BrowserActionSpec(
+            id = BrowserActionId.YOUTUBE.id,
+            labelRes = R.string.nav_action_youtube,
+            icon = YouTubeActionIcon,
+            supportsBottomBar = true,
+            supportsMenu = true,
+        ),
+        BrowserActionSpec(
             id = BrowserActionId.INCOGNITO.id,
             labelRes = R.string.nav_action_incognito,
             icon = IncognitoGhostIcon,
@@ -422,7 +465,7 @@ object BrowserActionRegistry {
         BrowserActionId.BACK.id to BrowserActionId.NONE.id,
         BrowserActionId.FORWARD.id to BrowserActionId.NONE.id,
         BrowserActionId.HOME.id to BrowserActionId.INCOGNITO.id,
-        BrowserActionId.TABS.id to BrowserActionId.NONE.id,
+        BrowserActionId.TABS.id to BrowserActionId.YOUTUBE.id,
         BrowserActionId.MEDIA_PLAYER.id to BrowserActionId.NONE.id,
         BrowserActionId.MENU.id to BrowserActionId.SETTINGS.id,
     )
@@ -651,6 +694,16 @@ data class BrowserCustomLayoutConfig(
             } else {
                 warnings += "Unrecognized layout format; restored Smart Navigation defaults."
                 return SmartNavDecodeResult(config = manager.resetToDefaults(), warnings = warnings)
+            }
+
+            // Previously Tabs defaulted to no swipe action. Migrate that saved value to
+            // YouTube so existing installs receive the new default without resetting layout.
+            if (hasExplicitSwipeUp &&
+                swipeUpMap[BrowserActionId.TABS.id] == BrowserActionId.NONE.id &&
+                BrowserActionId.YOUTUBE.id in byId
+            ) {
+                swipeUpMap[BrowserActionId.TABS.id] = BrowserActionId.YOUTUBE.id
+                warnings += "Tabs swipe-up action migrated from None to YouTube."
             }
 
             val base = manager.resetToDefaults()

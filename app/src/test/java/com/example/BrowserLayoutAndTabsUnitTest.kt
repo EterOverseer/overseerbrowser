@@ -12,6 +12,7 @@ import com.example.browser.BrowserBarDesignConfig
 import com.example.browser.BrowserCustomLayoutConfig
 import com.example.browser.BrowserCustomLayoutManager
 import com.example.browser.MenuStyle
+import com.example.browser.LayoutGestureRow
 import com.example.browser.TabGroupManager
 import com.example.browser.TabSheetEntry
 import com.example.browser.TabStripDropAction
@@ -105,6 +106,43 @@ class BrowserLayoutAndTabsUnitTest {
         val sanitized = manager.sanitize(oversized)
         assertEquals(BrowserActionRegistry.MAX_BOTTOM_BAR_BUTTONS, sanitized.bottomBarIds.size)
         assertTrue(BrowserActionId.SETTINGS.id in sanitized.menuIds)
+    }
+
+    @Test
+    fun `youtube is a custom layout action and Tabs swipe up opens it without unlocking Media Player`() {
+        val manager = BrowserCustomLayoutManager()
+        val defaults = manager.resetToDefaults()
+        val youtubeSpec = BrowserActionRegistry.find(BrowserActionId.YOUTUBE.id)
+
+        assertTrue(youtubeSpec?.supportsBottomBar == true)
+        assertTrue(youtubeSpec?.supportsMenu == true)
+        assertTrue(manager.availableForBottomBar(defaults).any { it.id == BrowserActionId.YOUTUBE.id })
+        assertTrue(manager.availableForMenu(defaults).any { it.id == BrowserActionId.YOUTUBE.id })
+        assertEquals(BrowserActionId.YOUTUBE.id, defaults.swipeUpActionFor(BrowserActionId.TABS.id))
+
+        assertTrue(BrowserActionRegistry.isSwipeUpLocked(BrowserActionId.MEDIA_PLAYER.id))
+        assertEquals(BrowserActionId.NONE.id, defaults.swipeUpActionFor(BrowserActionId.MEDIA_PLAYER.id))
+
+        val assigned = manager.assignSlot(
+            config = defaults,
+            row = LayoutGestureRow.SWIPE_UP,
+            columnIndex = defaults.bottomBarIds.indexOf(BrowserActionId.TABS.id),
+            actionId = BrowserActionId.YOUTUBE.id,
+        )
+        assertEquals(BrowserActionId.YOUTUBE.id, assigned.swipeUpActionFor(BrowserActionId.TABS.id))
+
+        val blockedMediaAssignment = manager.assignSlot(
+            config = assigned,
+            row = LayoutGestureRow.SWIPE_UP,
+            columnIndex = defaults.bottomBarIds.indexOf(BrowserActionId.MEDIA_PLAYER.id),
+            actionId = BrowserActionId.YOUTUBE.id,
+        )
+        assertEquals(BrowserActionId.NONE.id, blockedMediaAssignment.swipeUpActionFor(BrowserActionId.MEDIA_PLAYER.id))
+
+        val savedOldDefault = "v2|b=back,forward,home,tabs,media_player,menu|m=settings|su=tabs:none,media_player:none"
+        val restored = BrowserCustomLayoutConfig.decode(savedOldDefault)
+        assertEquals(BrowserActionId.YOUTUBE.id, restored.swipeUpActionFor(BrowserActionId.TABS.id))
+        assertEquals(BrowserActionId.NONE.id, restored.swipeUpActionFor(BrowserActionId.MEDIA_PLAYER.id))
     }
 
     @Test
