@@ -1848,6 +1848,13 @@ class BrowserViewModel(application: Application) :
 
     fun getSessionIfExists(tabId: Long): BrowserEngineSession? = sessions[tabId]
 
+    private fun cacheMediaTabSnapshot(source: Bitmap?) {
+        val uiOwnedCopy = copyMediaTabSnapshotForUi(source) ?: return
+        // The callback/animation owns the captured Bitmap and may recycle it.
+        // Keep a distinct copy in StateFlow so Compose can safely outlive that callback.
+        _mediaTabSnapshot.value = uiOwnedCopy
+    }
+
     fun captureTabSnapshot(tabId: Long, onCaptured: (Bitmap?) -> Unit) {
         val session = sessions[tabId]
         if (session == null) {
@@ -1856,7 +1863,7 @@ class BrowserViewModel(application: Application) :
         }
         session.captureSnapshotBitmap { bmp ->
             if (bmp != null && tabId == uiState.value.mediaTabId) {
-                _mediaTabSnapshot.value = bmp
+                cacheMediaTabSnapshot(bmp)
             }
             onCaptured(bmp)
         }
@@ -1965,7 +1972,9 @@ class BrowserViewModel(application: Application) :
                 session.setKeepAwakeForBackgroundMedia(true)
                 if (reusableYoutubeTab != null) {
                     session.captureSnapshotBitmap { bitmap ->
-                        if (bitmap != null) _mediaTabSnapshot.value = bitmap
+                        if (bitmap != null && uiState.value.mediaTabId == mediaTab.id) {
+                            cacheMediaTabSnapshot(bitmap)
+                        }
                     }
                 }
                 mediaController.attachDedicatedMediaTab(
@@ -2030,11 +2039,11 @@ class BrowserViewModel(application: Application) :
                 }
 
                 if (preCapturedSnapshot != null) {
-                    _mediaTabSnapshot.value = preCapturedSnapshot
+                    cacheMediaTabSnapshot(preCapturedSnapshot)
                 } else {
                     sessions[tabId]?.captureSnapshotBitmap { bmp ->
                         if (bmp != null && uiState.value.mediaTabId == tabId) {
-                            _mediaTabSnapshot.value = bmp
+                            cacheMediaTabSnapshot(bmp)
                         }
                     }
                 }
