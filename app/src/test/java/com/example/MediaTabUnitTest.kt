@@ -72,7 +72,10 @@ class MediaTabUnitTest {
         assertEquals(active.id, result.nextActiveTabId)
         assertEquals(youtube.id, result.activeMediaTabId)
         assertNull(result.createdStartTab)
-        assertFalse(result.updatedWorkspace.tabs.any { it.id == active.id && it.groupId != active.groupId })
+        assertEquals(
+            active.groupId,
+            result.updatedWorkspace.tabs.first { it.id == active.id }.groupId,
+        )
         val visible = MediaTabManager.visibleWorkspace(result.updatedWorkspace, result.activeMediaTabId)
         assertEquals(listOf(active.id, background.id), visible.tabs.map { it.id })
         assertFalse(visible.tabs.any { it.id == youtube.id })

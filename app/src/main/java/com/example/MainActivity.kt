@@ -708,7 +708,6 @@ fun TrueSeekrBrowserScreen(viewModel: BrowserViewModel) {
             BrowserActionId.YOUTUBE -> {
                 isEditingAddress = false
                 if (wasMenuOpen) viewModel.closeSheet()
-                floatingMedia = floatingMedia.onOpenMediaTabView()
                 viewModel.openYouTubeInMediaTabView()
             }
             BrowserActionId.TAB_GROUPS -> {
