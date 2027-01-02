@@ -1392,7 +1392,7 @@ class GeckoExtensionManager private constructor(
                         surfaceId = entry.optString("surface"),
                         mode = mode,
                         title = entry.optString("title"),
-                        targetActionId = entry.optString("target").ifBlank { null },
+                        targetActionId = entry.optString("target").takeIf { it.isNotBlank() },
                     )
                     if (ExtensionUiContributionPolicy.isValid(contribution) &&
                         contribution.surfaceId == ExtensionUiSurfaces.MANGA_SAVE_ACTIONS

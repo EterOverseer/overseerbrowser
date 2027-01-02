@@ -182,7 +182,7 @@ object XpiValidator {
             val mode = ExtensionUiContributionMode.fromManifestValue(item.optString("mode"))
                 ?: continue
             val title = item.optString("title").trim().take(80)
-            val target = item.optString("target").trim().ifBlank { null }
+            val target = item.optString("target").trim().takeIf { it.isNotEmpty() }
             val contribution = ExtensionUiContribution(
                 extensionId = extensionId,
                 contributionId = contributionId,
